@@ -151,4 +151,58 @@ describe("LotteryService Unit Tests", () => {
 
     expect(realEligible.map((p) => p.name)).toEqual(["Maria Silva", "João Souza"]);
   });
+
+  it("should allow deleting a participant with cancelled draws while blocking non-admins on active wins", () => {
+    const evaluateDeletion = (
+      role: "ADMIN" | "OPERATOR",
+      participant: { isWinner: boolean; drawsWonCount: number; draws: Array<{ id: string; prizeId: string; status: string }> }
+    ) => {
+      const hasActiveWin =
+        participant.isWinner ||
+        participant.drawsWonCount > 0 ||
+        participant.draws.some((d) => d.status === "COMPLETED");
+
+      if (hasActiveWin && role !== "ADMIN") {
+        return { allowed: false, drawsToDelete: [], prizesToRestore: [] };
+      }
+
+      const drawsToDelete = participant.draws.map((d) => d.id);
+      const prizesToRestore = Array.from(
+        new Set(participant.draws.filter((d) => d.status === "COMPLETED").map((d) => d.prizeId))
+      );
+
+      return { allowed: true, drawsToDelete, prizesToRestore };
+    };
+
+    // Participant with only CANCELLED draw (e.g., #937 after cancelling a test draw)
+    const cancelledOnly = evaluateDeletion("OPERATOR", {
+      isWinner: false,
+      drawsWonCount: 0,
+      draws: [{ id: "draw-1", prizeId: "prize-1", status: "CANCELLED" }],
+    });
+    expect(cancelledOnly.allowed).toBe(true);
+    expect(cancelledOnly.drawsToDelete).toEqual(["draw-1"]);
+    expect(cancelledOnly.prizesToRestore).toEqual([]);
+
+    // Active winner blocked for OPERATOR
+    const activeForOperator = evaluateDeletion("OPERATOR", {
+      isWinner: true,
+      drawsWonCount: 1,
+      draws: [{ id: "draw-2", prizeId: "prize-2", status: "COMPLETED" }],
+    });
+    expect(activeForOperator.allowed).toBe(false);
+
+    // Active winner allowed for ADMIN and restores prize to AVAILABLE
+    const activeForAdmin = evaluateDeletion("ADMIN", {
+      isWinner: true,
+      drawsWonCount: 1,
+      draws: [
+        { id: "draw-1", prizeId: "prize-1", status: "CANCELLED" },
+        { id: "draw-2", prizeId: "prize-2", status: "COMPLETED" },
+      ],
+    });
+    expect(activeForAdmin.allowed).toBe(true);
+    expect(activeForAdmin.drawsToDelete).toEqual(["draw-1", "draw-2"]);
+    expect(activeForAdmin.prizesToRestore).toEqual(["prize-2"]);
+  });
 });

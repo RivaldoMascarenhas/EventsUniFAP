@@ -3,8 +3,10 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { AuditService } from "@/lib/services/auditService";
-import { AuditAction } from "@/lib/types/enums";
+import { AuditAction, PrizeStatus } from "@/lib/types/enums";
 import { realtimeService } from "@/lib/services/realtimeService";
+import { NON_RANGE_PARTICIPANT_FILTER } from "@/lib/services/participantService";
+import { ParticipantProfileService } from "@/lib/services/participantProfileService";
 
 export async function DELETE(
   req: NextRequest,
@@ -25,6 +27,7 @@ export async function DELETE(
       },
       include: {
         drawsWon: true,
+        Draw: true,
       },
     });
 
@@ -32,18 +35,57 @@ export async function DELETE(
       return NextResponse.json({ error: "Participante não encontrado neste evento" }, { status: 404 });
     }
 
-    if (participant.isWinner && participant.drawsWon.length > 0 && session.user.role !== "ADMIN") {
+    const hasActiveWin =
+      participant.isWinner ||
+      participant.drawsWon.length > 0 ||
+      participant.Draw.some((d) => d.status === "COMPLETED");
+
+    if (hasActiveWin && session.user.role !== "ADMIN") {
       return NextResponse.json(
         {
-          error: "Este participante é vencedor de um sorteio já realizado. Apenas administradores podem excluí-lo.",
+          error:
+            "Este participante é vencedor de um sorteio ativo. Anule o sorteio antes ou solicite a exclusão a um administrador.",
         },
         { status: 400 }
       );
     }
 
-    // Delete participant
-    await prisma.participant.delete({
-      where: { id: participantId },
+    // Delete participant and clean dependent Draw/Winner rows atomically
+    await prisma.$transaction(async (tx) => {
+      const participantDraws = await tx.draw.findMany({
+        where: { winnerParticipantId: participantId },
+        select: { id: true, prizeId: true, status: true },
+      });
+      const drawIds = participantDraws.map((d) => d.id);
+      const completedPrizeIds = Array.from(
+        new Set(participantDraws.filter((d) => d.status === "COMPLETED").map((d) => d.prizeId))
+      );
+
+      await tx.winner.deleteMany({
+        where: drawIds.length > 0 ? { OR: [{ participantId }, { drawId: { in: drawIds } }] } : { participantId },
+      });
+
+      if (drawIds.length > 0) {
+        await tx.draw.deleteMany({
+          where: { id: { in: drawIds } },
+        });
+      }
+
+      for (const prizeId of completedPrizeIds) {
+        const remainingCompleted = await tx.draw.count({
+          where: { prizeId, status: "COMPLETED" },
+        });
+        if (remainingCompleted === 0) {
+          await tx.prize.update({
+            where: { id: prizeId },
+            data: { status: PrizeStatus.AVAILABLE },
+          });
+        }
+      }
+
+      await tx.participant.delete({
+        where: { id: participantId },
+      });
     });
 
     await AuditService.log({
@@ -55,16 +97,35 @@ export async function DELETE(
         name: participant.name,
         ticketNumber: participant.ticketNumber,
         eventId,
+        cleanedDraws: participant.Draw.length,
       },
     });
 
     // Realtime Broadcast to Presentation Screen & Admin Dashboards
-    const totalParticipants = await prisma.participant.count({ where: { eventId } });
+    const [totalParticipants, latestRemaining] = await Promise.all([
+      prisma.participant.count({
+        where: { eventId, ...NON_RANGE_PARTICIPANT_FILTER },
+      }),
+      prisma.participant.findFirst({
+        where: { eventId, ...NON_RANGE_PARTICIPANT_FILTER },
+        orderBy: { registeredAt: "desc" },
+        select: { name: true, ticketNumber: true },
+      }),
+    ]);
+
+    if (hasActiveWin && realtimeService.getState(eventId).winner?.winner?.id === participantId) {
+      realtimeService.publish(eventId, {
+        type: "draw:cancel",
+        eventId,
+        state: "IDLE",
+      }).catch(() => {});
+    }
 
     realtimeService.publish(eventId, {
       type: "participant:registered",
       eventId,
       participantCount: totalParticipants,
+      latestParticipant: latestRemaining ?? null,
     }).catch(() => {});
 
     realtimeService.broadcastGlobalUpdate({
@@ -117,6 +178,17 @@ export async function PATCH(
         isEligible: body.isEligible !== undefined ? Boolean(body.isEligible) : undefined,
       },
     });
+
+    if (updated.cpf || updated.registration) {
+      ParticipantProfileService.upsertFromRegistration({
+        name: updated.name,
+        cpf: updated.cpf,
+        registration: updated.registration,
+        email: updated.email,
+        phone: updated.phone,
+        category: updated.category,
+      }).catch(() => {});
+    }
 
     await AuditService.log({
       userId: session.user.id,

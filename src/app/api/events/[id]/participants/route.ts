@@ -135,12 +135,30 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
 
     const { id: eventId } = await params;
 
-    // Delete all non-winner participants in the event
-    const deleteResult = await prisma.participant.deleteMany({
-      where: {
-        eventId,
-        isWinner: false,
-      },
+    // Delete all real non-winner participants without completed draws, cleaning cancelled draw FKs first
+    const deletedCount = await prisma.$transaction(async (tx) => {
+      const targets = await tx.participant.findMany({
+        where: {
+          eventId,
+          isWinner: false,
+          ...NON_RANGE_PARTICIPANT_FILTER,
+          Draw: { none: { status: "COMPLETED" } },
+        },
+        select: { id: true },
+      });
+      const targetIds = targets.map((t) => t.id);
+      if (targetIds.length === 0) return 0;
+
+      await tx.winner.deleteMany({
+        where: { participantId: { in: targetIds } },
+      });
+      await tx.draw.deleteMany({
+        where: { winnerParticipantId: { in: targetIds } },
+      });
+      const res = await tx.participant.deleteMany({
+        where: { id: { in: targetIds } },
+      });
+      return res.count;
     });
 
     await AuditService.log({
@@ -148,20 +166,31 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
       action: AuditAction.PARTICIPANT_DELETED,
       entity: "Event",
       entityId: eventId,
-      metadata: { action: "CLEAR_ALL_PARTICIPANTS", countDeleted: deleteResult.count },
+      metadata: { action: "CLEAR_ALL_PARTICIPANTS", countDeleted: deletedCount },
     });
 
-    const remainingCount = await prisma.participant.count({
-      where: {
-        eventId,
-        ...NON_RANGE_PARTICIPANT_FILTER,
-      },
-    });
+    const [remainingCount, latestRemaining] = await Promise.all([
+      prisma.participant.count({
+        where: {
+          eventId,
+          ...NON_RANGE_PARTICIPANT_FILTER,
+        },
+      }),
+      prisma.participant.findFirst({
+        where: {
+          eventId,
+          ...NON_RANGE_PARTICIPANT_FILTER,
+        },
+        orderBy: { registeredAt: "desc" },
+        select: { name: true, ticketNumber: true },
+      }),
+    ]);
 
     realtimeService.publish(eventId, {
       type: "participant:registered",
       eventId,
       participantCount: remainingCount,
+      latestParticipant: latestRemaining ?? null,
     }).catch(() => {});
 
     realtimeService.broadcastGlobalUpdate({
@@ -172,9 +201,9 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
 
     return NextResponse.json({
       success: true,
-      countDeleted: deleteResult.count,
+      countDeleted: deletedCount,
       remainingCount,
-      message: `${deleteResult.count} participantes foram removidos com sucesso.`,
+      message: `${deletedCount} participantes foram removidos com sucesso.`,
     });
   } catch (error: any) {
     console.error("[DELETE /api/events/[id]/participants]", error);

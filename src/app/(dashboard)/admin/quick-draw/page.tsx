@@ -120,6 +120,10 @@ export default function QuickDrawPage() {
   });
   const [isSavingParticipant, setIsSavingParticipant] = useState(false);
 
+  // Modal: Delete Participant
+  const [participantToDelete, setParticipantToDelete] = useState<any | null>(null);
+  const [isDeletingParticipant, setIsDeletingParticipant] = useState(false);
+
   // Range inputs (string state for smooth typing, numeric derived for calculations)
   const [minInput, setMinInput] = useState("1");
   const [maxInput, setMaxInput] = useState("100");
@@ -367,11 +371,11 @@ export default function QuickDrawPage() {
     if (!selectedEventId || drawMode !== "PARTICIPANTS") return;
     const interval = setInterval(() => {
       if (!isDrawing) {
-        fetchRegisteredParticipants(selectedEventId, participantSearch, true);
+        fetchRegisteredParticipants(selectedEventId, "", true);
       }
     }, 5000);
     return () => clearInterval(interval);
-  }, [selectedEventId, drawMode, isDrawing, participantSearch, fetchRegisteredParticipants]);
+  }, [selectedEventId, drawMode, isDrawing, fetchRegisteredParticipants]);
 
   // Generate QR Code data URL for public registration link
   useEffect(() => {
@@ -584,6 +588,30 @@ export default function QuickDrawPage() {
       error("Erro ao cadastrar", err.message);
     } finally {
       setIsSavingParticipant(false);
+    }
+  };
+
+  const handleConfirmDeleteParticipant = async () => {
+    if (!participantToDelete || !selectedEventId) return;
+    try {
+      setIsDeletingParticipant(true);
+      const deletedId = participantToDelete.id;
+      const res = await fetch(`/api/events/${selectedEventId}/participants/${deletedId}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Erro ao remover participante.");
+
+      success("Participante Removido", data.message || `"${participantToDelete.name}" foi excluído.`);
+      if (latestWinner?.winner?.id === deletedId) {
+        setLatestWinner(null);
+      }
+      setParticipantToDelete(null);
+      await fetchSelectedEventDetails(selectedEventId, true);
+    } catch (err: any) {
+      error("Erro ao excluir participante", err.message);
+    } finally {
+      setIsDeletingParticipant(false);
     }
   };
 
@@ -1443,19 +1471,30 @@ export default function QuickDrawPage() {
                                   </div>
                                 </div>
                               </div>
-                              {p.isWinner ? (
-                                <Badge variant="gold" className="text-[10px] shrink-0">
-                                  Já ganhou
-                                </Badge>
-                              ) : p.isEligible ? (
-                                <Badge variant="success" className="text-[10px] shrink-0">
-                                  Elegível
-                                </Badge>
-                              ) : (
-                                <Badge variant="danger" className="text-[10px] shrink-0">
-                                  Bloqueado
-                                </Badge>
-                              )}
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {p.isWinner ? (
+                                  <Badge variant="gold" className="text-[10px] shrink-0">
+                                    Já ganhou
+                                  </Badge>
+                                ) : p.isEligible ? (
+                                  <Badge variant="success" className="text-[10px] shrink-0">
+                                    Elegível
+                                  </Badge>
+                                ) : (
+                                  <Badge variant="danger" className="text-[10px] shrink-0">
+                                    Bloqueado
+                                  </Badge>
+                                )}
+                                <button
+                                  type="button"
+                                  disabled={isDrawing}
+                                  onClick={() => setParticipantToDelete(p)}
+                                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition disabled:opacity-40"
+                                  title="Remover inscrito"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
                             </div>
                           ))}
                         </div>
@@ -2239,6 +2278,51 @@ export default function QuickDrawPage() {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Modal: Delete Participant Confirmation */}
+      <Modal
+        isOpen={!!participantToDelete}
+        onClose={() => !isDeletingParticipant && setParticipantToDelete(null)}
+        title="Remover Participante?"
+        description="Esta ação remove o inscrito deste evento."
+        maxWidth="md"
+      >
+        <div className="space-y-4">
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
+            <div className="font-bold text-slate-900">
+              #{participantToDelete ? padNumber(participantToDelete.ticketNumber, stageDigits) : ""} — {participantToDelete?.name}
+            </div>
+            {participantToDelete?.category && (
+              <div className="text-slate-500">{participantToDelete.category}</div>
+            )}
+          </div>
+
+          {participantToDelete?.isWinner && (
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs">
+              Este participante já foi contemplado neste evento. Se você for administrador, o prêmio vinculado voltará automaticamente para a lista de disponíveis.
+            </div>
+          )}
+
+          <div className="flex items-center justify-end gap-3 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setParticipantToDelete(null)}
+              disabled={isDeletingParticipant}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              isLoading={isDeletingParticipant}
+              onClick={handleConfirmDeleteParticipant}
+            >
+              Sim, Excluir
+            </Button>
+          </div>
+        </div>
       </Modal>
 
       {/* Modal: Share Winners */}

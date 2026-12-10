@@ -302,6 +302,8 @@ function PresentationContent({ eventId }: { eventId: string }) {
           name: payload.latestParticipant.name,
           ticketNumber: Number(payload.latestParticipant.ticketNumber ?? 0),
         });
+      } else if (payload.latestParticipant === null || payload.participantCount === 0) {
+        setLatestRegistrant(null);
       }
       return;
     }
