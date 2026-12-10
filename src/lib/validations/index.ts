@@ -84,6 +84,25 @@ export const publicRegistrationSchema = z.object({
 
 export type PublicRegistrationInput = z.infer<typeof publicRegistrationSchema>;
 
+export const publicQuickCheckInSchema = z.object({
+  eventId: z.string().uuid("ID do evento inválido"),
+  registration: z.string().min(3, "Informe seu CPF ou Matrícula"),
+  quickCheckIn: z.literal(true),
+});
+
+export type PublicQuickCheckInInput = z.infer<typeof publicQuickCheckInSchema>;
+
+export const participantProfileSchema = z.object({
+  name: z.string().min(3, "O nome deve ter no mínimo 3 caracteres"),
+  cpf: z.string().optional().or(z.literal("")).nullable(),
+  registration: z.string().optional().or(z.literal("")).nullable(),
+  email: z.string().email("Insira um e-mail válido").optional().or(z.literal("")).nullable(),
+  phone: z.string().optional().or(z.literal("")).nullable(),
+  category: z.string().optional().or(z.literal("")).nullable(),
+});
+
+export type ParticipantProfileInput = z.infer<typeof participantProfileSchema>;
+
 // Draw Execution Schema
 export const executeDrawSchema = z.object({
   eventId: z.string().uuid("ID do evento inválido"),

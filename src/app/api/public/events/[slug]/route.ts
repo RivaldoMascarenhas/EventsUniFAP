@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getEventRegistrationStatus } from "@/lib/utils";
+import { NON_RANGE_PARTICIPANT_FILTER } from "@/lib/services/participantService";
 
 export const dynamic = "force-dynamic";
 
@@ -63,11 +64,22 @@ export async function GET(
       return NextResponse.json({ error: "Evento não encontrado" }, { status: 404 });
     }
 
+    const realParticipantsCount = await prisma.participant.count({
+      where: {
+        eventId: event.id,
+        ...NON_RANGE_PARTICIPANT_FILTER,
+      },
+    });
+
     const registrationStatus = getEventRegistrationStatus(event);
 
     return NextResponse.json(
       {
         ...event,
+        _count: {
+          ...event._count,
+          participants: realParticipantsCount,
+        },
         registrationStatus,
       },
       {

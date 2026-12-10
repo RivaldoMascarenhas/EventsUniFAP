@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { ParticipantService } from "@/lib/services/participantService";
+import { ParticipantService, NON_RANGE_PARTICIPANT_FILTER } from "@/lib/services/participantService";
+import { ParticipantProfileService } from "@/lib/services/participantProfileService";
 import { participantSchema } from "@/lib/validations";
+import { isValidCPF } from "@/lib/utils";
 import { AuditService } from "@/lib/services/auditService";
 import { AuditAction } from "@/lib/types/enums";
 
@@ -58,7 +60,32 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       eventId,
     });
 
-    const participant = await ParticipantService.registerParticipant(validated);
+    const regDigits = validated.registration ? validated.registration.replace(/\D/g, "") : "";
+    const normalizedCpf =
+      validated.cpf && validated.cpf.trim()
+        ? validated.cpf.replace(/\D/g, "")
+        : regDigits.length === 11 && isValidCPF(regDigits)
+          ? regDigits
+          : null;
+    const normalizedRegistration =
+      !validated.cpf && normalizedCpf && regDigits === normalizedCpf
+        ? null
+        : validated.registration?.trim() || null;
+
+    const participant = await ParticipantService.registerParticipant({
+      ...validated,
+      cpf: normalizedCpf,
+      registration: normalizedRegistration,
+    });
+
+    ParticipantProfileService.upsertFromRegistration({
+      name: participant.name,
+      cpf: normalizedCpf,
+      registration: normalizedRegistration,
+      email: participant.email,
+      phone: participant.phone,
+      category: participant.category,
+    }).catch(() => {});
 
     await AuditService.log({
       userId: session.user.id,
@@ -69,12 +96,21 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     });
 
     // Realtime Broadcast to Presentation Screen & Admin Dashboards
-    const totalParticipants = await prisma.participant.count({ where: { eventId } });
+    const totalParticipants = await prisma.participant.count({
+      where: {
+        eventId,
+        ...NON_RANGE_PARTICIPANT_FILTER,
+      },
+    });
 
     realtimeService.publish(eventId, {
       type: "participant:registered",
       eventId,
       participantCount: totalParticipants,
+      latestParticipant: {
+        name: participant.name,
+        ticketNumber: participant.ticketNumber,
+      },
     }).catch(() => {});
 
     realtimeService.broadcastGlobalUpdate({
@@ -115,7 +151,12 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
       metadata: { action: "CLEAR_ALL_PARTICIPANTS", countDeleted: deleteResult.count },
     });
 
-    const remainingCount = await prisma.participant.count({ where: { eventId } });
+    const remainingCount = await prisma.participant.count({
+      where: {
+        eventId,
+        ...NON_RANGE_PARTICIPANT_FILTER,
+      },
+    });
 
     realtimeService.publish(eventId, {
       type: "participant:registered",

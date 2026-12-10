@@ -2,6 +2,13 @@ import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import crypto from "crypto";
 
+export const NON_RANGE_PARTICIPANT_FILTER: Prisma.ParticipantWhereInput = {
+  OR: [
+    { category: null },
+    { category: { not: "Sorteio por Intervalo" } },
+  ],
+};
+
 export class ParticipantService {
   /**
    * Generates a random available (non-sequential) ticket number for an event
@@ -166,12 +173,7 @@ export class ParticipantService {
     const andClauses: Prisma.ParticipantWhereInput[] = [];
 
     if (excludeRangePlaceholders) {
-      andClauses.push({
-        OR: [
-          { category: null },
-          { category: { not: "Sorteio por Intervalo" } },
-        ],
-      });
+      andClauses.push(NON_RANGE_PARTICIPANT_FILTER);
     }
 
     if (rawSearch) {
@@ -214,14 +216,7 @@ export class ParticipantService {
       isEligible: true,
       status: "ACTIVE",
       ...(event?.allowRepeatWinners ? {} : { isWinner: false }),
-      ...(excludeRangePlaceholders
-        ? {
-            OR: [
-              { category: null },
-              { category: { not: "Sorteio por Intervalo" } },
-            ],
-          }
-        : {}),
+      ...(excludeRangePlaceholders ? NON_RANGE_PARTICIPANT_FILTER : {}),
     };
 
     const [total, eligibleCount, items] = await Promise.all([

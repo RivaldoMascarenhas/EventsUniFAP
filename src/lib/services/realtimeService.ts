@@ -14,6 +14,10 @@ export interface RealtimePayload {
   soundEnabled?: boolean;
   volume?: number;
   participantCount?: number;
+  latestParticipant?: {
+    name: string;
+    ticketNumber: number;
+  } | null;
   minNumber?: number;
   maxNumber?: number;
   timestamp: number;
@@ -79,6 +83,7 @@ class RealtimeService {
         type: "participant:registered",
         eventId,
         participantCount: event.participantCount,
+        latestParticipant: event.latestParticipant,
         timestamp: eventTimestamp,
       };
 

@@ -17,6 +17,7 @@ import {
   Loader2,
   ExternalLink,
   Zap,
+  UserCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
@@ -35,6 +36,7 @@ const navItems: NavItem[] = [
   { label: "Sorteio Rápido", href: "/admin/quick-draw", icon: Zap, hideForPresenter: true },
   { label: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
   { label: "Eventos", href: "/admin/events", icon: CalendarDays },
+  { label: "Perfis Salvos", href: "/admin/participants", icon: UserCheck, hideForPresenter: true },
   { label: "Patrocinadores", href: "/admin/sponsors", icon: Building2 },
   { label: "Resultados & Histórico", href: "/admin/results", icon: History },
   { label: "Usuários & Equipe", href: "/admin/users", icon: Users, adminOnly: true },

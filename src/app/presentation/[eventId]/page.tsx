@@ -49,6 +49,7 @@ function PresentationContent({ eventId }: { eventId: string }) {
   const [isConnected, setIsConnected] = useState(false);
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string>("");
   const [participantCount, setParticipantCount] = useState<number>(0);
+  const [latestRegistrant, setLatestRegistrant] = useState<{ name: string; ticketNumber: number } | null>(null);
 
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -87,6 +88,7 @@ function PresentationContent({ eventId }: { eventId: string }) {
         const data = await res.json();
         setEvent(data);
         setParticipantCount(data._count?.participants ?? data.participants?.length ?? 0);
+        setLatestRegistrant(data.latestParticipant || null);
 
         // Generate QR code for presentation
         const appUrl = typeof window !== "undefined" ? window.location.origin : "";
@@ -214,6 +216,7 @@ function PresentationContent({ eventId }: { eventId: string }) {
       isAnimatingRef.current = false;
       setSafeState("SHOWING_QR_CODE");
       setCurrentWinner(null);
+      fetchEvent();
     } else if (payload.type === "logo:show") {
       pendingDrawResultRef.current = null;
       setPendingDrawResult(null);
@@ -293,6 +296,12 @@ function PresentationContent({ eventId }: { eventId: string }) {
         setParticipantCount(payload.participantCount);
       } else {
         setParticipantCount((prev) => prev + 1);
+      }
+      if (payload.latestParticipant?.name) {
+        setLatestRegistrant({
+          name: payload.latestParticipant.name,
+          ticketNumber: Number(payload.latestParticipant.ticketNumber ?? 0),
+        });
       }
       return;
     }
@@ -651,15 +660,29 @@ function PresentationContent({ eventId }: { eventId: string }) {
                 </div>
 
                 {/* Participants Counter badge */}
-                <div className="inline-flex items-center gap-3 px-7 py-4 rounded-2xl bg-white/10 border border-white/20 text-base sm:text-xl lg:text-2xl text-slate-200 backdrop-blur-md shadow-xl transition-all">
-                  <Users className="w-6 h-6 text-unifap-gold" />
-                  <span>
-                    <strong className="text-unifap-gold font-mono font-black text-2xl sm:text-3xl lg:text-4xl">
-                      {participantCount}
-                    </strong>{" "}
-                    {participantCount === 1 ? "participante já inscrito" : "participantes já inscritos"}
-                  </span>
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse ml-1" />
+                <div className="space-y-3 flex flex-col items-center lg:items-start">
+                  <div className="inline-flex items-center gap-3 px-7 py-4 rounded-2xl bg-white/10 border border-white/20 text-base sm:text-xl lg:text-2xl text-slate-200 backdrop-blur-md shadow-xl transition-all">
+                    <Users className="w-6 h-6 text-unifap-gold" />
+                    <span>
+                      <strong className="text-unifap-gold font-mono font-black text-2xl sm:text-3xl lg:text-4xl">
+                        {participantCount}
+                      </strong>{" "}
+                      {participantCount === 1 ? "participante já inscrito" : "participantes já inscritos"}
+                    </span>
+                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse ml-1" />
+                  </div>
+
+                  {latestRegistrant && (
+                    <div className="inline-flex items-center gap-2.5 px-5 py-2.5 rounded-2xl bg-emerald-950/50 border border-emerald-400/35 text-sm sm:text-base lg:text-lg text-emerald-200 backdrop-blur-md shadow-lg">
+                      <CheckCircle className="w-5 h-5 text-emerald-400 shrink-0" />
+                      <span>
+                        Último inscrito: <strong className="text-white">{latestRegistrant.name}</strong>{" "}
+                        <span className="font-mono font-black text-unifap-gold">
+                          (#{padNumber(latestRegistrant.ticketNumber, 3)})
+                        </span>
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
 

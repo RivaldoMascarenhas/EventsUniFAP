@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { prisma } from "@/lib/prisma";
+import { NON_RANGE_PARTICIPANT_FILTER } from "@/lib/services/participantService";
 import { ArrowRight, Sparkles, Calendar, Users, Trophy, ExternalLink, ShieldCheck } from "lucide-react";
 import { formatDate } from "@/lib/utils";
 import { BrandLogo } from "@/components/branding/BrandLogo";
@@ -10,15 +11,30 @@ export const dynamic = "force-dynamic";
 export default async function HomePage() {
   let activeEvents: any[] = [];
   try {
-    activeEvents = await prisma.event.findMany({
-      where: { status: "ACTIVE" },
-      include: {
-        _count: {
-          select: { participants: true, prizes: true, winners: true },
+    const [events, realCounts] = await Promise.all([
+      prisma.event.findMany({
+        where: { status: "ACTIVE" },
+        include: {
+          _count: {
+            select: { participants: true, prizes: true, winners: true },
+          },
         },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.participant.groupBy({
+        by: ["eventId"],
+        where: NON_RANGE_PARTICIPANT_FILTER,
+        _count: { _all: true },
+      }),
+    ]);
+    const realCountMap = new Map(realCounts.map((c) => [c.eventId, c._count._all]));
+    activeEvents = events.map((ev) => ({
+      ...ev,
+      _count: {
+        ...ev._count,
+        participants: realCountMap.get(ev.id) ?? 0,
       },
-      orderBy: { createdAt: "desc" },
-    });
+    }));
   } catch {
     activeEvents = [];
   }

@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { eventSchema } from "@/lib/validations";
 import { AuditService } from "@/lib/services/auditService";
 import { AuditAction } from "@/lib/types/enums";
+import { NON_RANGE_PARTICIPANT_FILTER } from "@/lib/services/participantService";
 
 export const dynamic = "force-dynamic";
 
@@ -19,39 +20,132 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
       }
 
-      const publicPresentationEvent = await prisma.event.findFirst({
-        where: { id, presentationToken: token },
-        select: {
-          id: true,
-          name: true,
-          slug: true,
-          description: true,
-          date: true,
-          time: true,
-          location: true,
-          logoUrl: true,
-          coverUrl: true,
-          status: true,
-          primaryColor: true,
-          secondaryColor: true,
+      const [publicPresentationEvent, realParticipantsCount, latestParticipant] = await Promise.all([
+        prisma.event.findFirst({
+          where: { id, presentationToken: token },
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            description: true,
+            date: true,
+            time: true,
+            location: true,
+            logoUrl: true,
+            coverUrl: true,
+            status: true,
+            primaryColor: true,
+            secondaryColor: true,
+            prizes: {
+              select: {
+                id: true,
+                name: true,
+                description: true,
+                imageUrl: true,
+                order: true,
+                status: true,
+                sponsor: {
+                  select: {
+                    id: true,
+                    name: true,
+                    logoUrl: true,
+                    description: true,
+                  },
+                },
+              },
+              orderBy: { order: "asc" },
+            },
+            soundConfig: true,
+            theme: true,
+            _count: {
+              select: {
+                participants: true,
+                prizes: true,
+                draws: true,
+                winners: true,
+              },
+            },
+          },
+        }),
+        prisma.participant.count({
+          where: {
+            eventId: id,
+            ...NON_RANGE_PARTICIPANT_FILTER,
+          },
+        }),
+        prisma.participant.findFirst({
+          where: {
+            eventId: id,
+            ...NON_RANGE_PARTICIPANT_FILTER,
+          },
+          orderBy: { registeredAt: "desc" },
+          select: {
+            name: true,
+            ticketNumber: true,
+          },
+        }),
+      ]);
+
+      if (!publicPresentationEvent) {
+        return NextResponse.json(
+          { error: "Token de apresentação inválido ou não autorizado" },
+          { status: 401 }
+        );
+      }
+
+      return NextResponse.json(
+        {
+          ...publicPresentationEvent,
+          latestParticipant,
+          _count: {
+            ...publicPresentationEvent._count,
+            participants: realParticipantsCount,
+          },
+        },
+        {
+          headers: {
+            "Cache-Control": "no-store, max-age=0",
+          },
+        }
+      );
+    }
+
+    const [event, realParticipantsCount, latestParticipant] = await Promise.all([
+      prisma.event.findUnique({
+        where: { id },
+        include: {
           prizes: {
-            select: {
-              id: true,
-              name: true,
-              description: true,
-              imageUrl: true,
-              order: true,
-              status: true,
-              sponsor: {
-                select: {
-                  id: true,
-                  name: true,
-                  logoUrl: true,
-                  description: true,
+            include: {
+              sponsor: true,
+              draws: {
+                include: {
+                  winnerParticipant: true,
                 },
               },
             },
             orderBy: { order: "asc" },
+          },
+          draws: {
+            include: {
+              prize: {
+                include: {
+                  sponsor: true,
+                },
+              },
+              winnerParticipant: true,
+              operator: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
+            },
+            orderBy: { timestamp: "desc" },
+          },
+          participants: {
+            where: NON_RANGE_PARTICIPANT_FILTER,
+            orderBy: { ticketNumber: "asc" },
+            take: 50,
           },
           soundConfig: true,
           theme: true,
@@ -64,79 +158,45 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
             },
           },
         },
-      });
-
-      if (!publicPresentationEvent) {
-        return NextResponse.json(
-          { error: "Token de apresentação inválido ou não autorizado" },
-          { status: 401 }
-        );
-      }
-
-      return NextResponse.json(publicPresentationEvent, {
-        headers: {
-          "Cache-Control": "no-store, max-age=0",
+      }),
+      prisma.participant.count({
+        where: {
+          eventId: id,
+          ...NON_RANGE_PARTICIPANT_FILTER,
         },
-      });
-    }
-
-    const event = await prisma.event.findUnique({
-      where: { id },
-      include: {
-        prizes: {
-          include: {
-            sponsor: true,
-            draws: {
-              include: {
-                winnerParticipant: true,
-              },
-            },
-          },
-          orderBy: { order: "asc" },
+      }),
+      prisma.participant.findFirst({
+        where: {
+          eventId: id,
+          ...NON_RANGE_PARTICIPANT_FILTER,
         },
-        draws: {
-          include: {
-            prize: {
-              include: {
-                sponsor: true,
-              },
-            },
-            winnerParticipant: true,
-            operator: {
-              select: {
-                id: true,
-                name: true,
-              },
-            },
-          },
-          orderBy: { timestamp: "desc" },
+        orderBy: { registeredAt: "desc" },
+        select: {
+          name: true,
+          ticketNumber: true,
         },
-        participants: {
-          orderBy: { ticketNumber: "asc" },
-          take: 50,
-        },
-        soundConfig: true,
-        theme: true,
-        _count: {
-          select: {
-            participants: true,
-            prizes: true,
-            draws: true,
-            winners: true,
-          },
-        },
-      },
-    });
+      }),
+    ]);
 
     if (!event) {
       return NextResponse.json({ error: "Evento não encontrado" }, { status: 404 });
     }
 
-    return NextResponse.json(event, {
-      headers: {
-        "Cache-Control": "no-store, max-age=0",
+    return NextResponse.json(
+      {
+        ...event,
+        latestParticipant,
+        _count: {
+          ...event._count,
+          participants: realParticipantsCount,
+        },
       },
-    });
+      {
+        headers: {
+          "Cache-Control": "no-store, max-age=0",
+        },
+      }
+    );
   } catch (error: any) {
     console.error("[GET /api/events/[id]]", error);
     return NextResponse.json({ error: error.message || "Erro ao buscar evento" }, { status: 500 });

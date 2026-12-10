@@ -3,6 +3,8 @@ import {
   loginSchema,
   eventSchema,
   publicRegistrationSchema,
+  publicQuickCheckInSchema,
+  participantProfileSchema,
   prizeSchema,
   sponsorSchema,
 } from "../src/lib/validations";
@@ -144,5 +146,41 @@ describe("Zod Validation Schemas Tests", () => {
     const draftStatus = getEventRegistrationStatus({ status: "DRAFT", registrationOpenRule: "IMMEDIATE" });
     expect(draftStatus.isOpen).toBe(false);
     expect(draftStatus.reason).toContain("em preparação");
+  });
+
+  it("should validate quick check-in and permanent participant profile schemas", () => {
+    expect(
+      publicQuickCheckInSchema.safeParse({
+        eventId: "123e4567-e89b-12d3-a456-426614174000",
+        registration: "52998224725",
+        quickCheckIn: true,
+      }).success
+    ).toBe(true);
+
+    expect(
+      publicQuickCheckInSchema.safeParse({
+        eventId: "not-a-uuid",
+        registration: "12",
+        quickCheckIn: true,
+      }).success
+    ).toBe(false);
+
+    expect(
+      participantProfileSchema.safeParse({
+        name: "Maria da Silva",
+        cpf: "52998224725",
+        registration: "",
+        email: "",
+        phone: "(88) 99999-9999",
+        category: "Aluno de Graduação",
+      }).success
+    ).toBe(true);
+
+    expect(
+      participantProfileSchema.safeParse({
+        name: "Ma",
+        cpf: "52998224725",
+      }).success
+    ).toBe(false);
   });
 });

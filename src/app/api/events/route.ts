@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { eventSchema } from "@/lib/validations";
 import { AuditService } from "@/lib/services/auditService";
 import { AuditAction } from "@/lib/types/enums";
+import { NON_RANGE_PARTICIPANT_FILTER } from "@/lib/services/participantService";
 
 export const dynamic = "force-dynamic";
 
@@ -18,22 +19,38 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const status = searchParams.get("status");
 
-    const events = await prisma.event.findMany({
-      where: status ? { status: status as any } : undefined,
-      include: {
-        _count: {
-          select: {
-            participants: true,
-            prizes: true,
-            draws: true,
-            winners: true,
+    const [events, realCounts] = await Promise.all([
+      prisma.event.findMany({
+        where: status ? { status: status as any } : undefined,
+        include: {
+          _count: {
+            select: {
+              participants: true,
+              prizes: true,
+              draws: true,
+              winners: true,
+            },
           },
         },
-      },
-      orderBy: { createdAt: "desc" },
-    });
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.participant.groupBy({
+        by: ["eventId"],
+        where: NON_RANGE_PARTICIPANT_FILTER,
+        _count: { _all: true },
+      }),
+    ]);
 
-    return NextResponse.json(events, {
+    const realCountMap = new Map(realCounts.map((c) => [c.eventId, c._count._all]));
+    const formattedEvents = events.map((ev) => ({
+      ...ev,
+      _count: {
+        ...ev._count,
+        participants: realCountMap.get(ev.id) ?? 0,
+      },
+    }));
+
+    return NextResponse.json(formattedEvents, {
       headers: {
         "Cache-Control": "no-store, max-age=0",
       },

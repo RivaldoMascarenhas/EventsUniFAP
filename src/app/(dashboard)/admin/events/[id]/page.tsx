@@ -320,9 +320,12 @@ export default function SingleEventPage({ params }: { params: Promise<{ id: stri
 
   const fetchParticipants = async () => {
     try {
-      const res = await fetch(`/api/events/${id}/participants?search=${encodeURIComponent(partSearch)}`, {
-        cache: "no-store",
-      });
+      const res = await fetch(
+        `/api/events/${id}/participants?excludeRangePlaceholders=true&search=${encodeURIComponent(partSearch)}`,
+        {
+          cache: "no-store",
+        }
+      );
       if (res.ok) {
         const data = await res.json();
         setParticipants(data.items || []);

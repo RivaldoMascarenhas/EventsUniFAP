@@ -3,6 +3,7 @@ import { DrawType, PrizeStatus, AuditAction } from "@/lib/types/enums";
 import { Prisma } from "@prisma/client";
 import crypto from "crypto";
 import { realtimeService } from "./realtimeService";
+import { NON_RANGE_PARTICIPANT_FILTER } from "./participantService";
 
 export interface ExecuteDrawParams {
   eventId: string;
@@ -231,10 +232,7 @@ export class LotteryService {
           eventId: eventId,
           isEligible: true,
           status: "ACTIVE",
-          OR: [
-            { category: null },
-            { category: { not: "Sorteio por Intervalo" } },
-          ],
+          ...NON_RANGE_PARTICIPANT_FILTER,
         };
 
         if (!event.allowRepeatWinners) {

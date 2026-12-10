@@ -132,6 +132,23 @@ model Participant {
   @@map("participants")
 }
 
+model ParticipantProfile {
+  id           String   @id @default(uuid())
+  name         String
+  cpf          String?  @unique
+  registration String?  @unique
+  email        String?
+  phone        String?
+  category     String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([cpf])
+  @@index([registration])
+  @@index([name])
+  @@map("participant_profiles")
+}
+
 model Draw {
   id                  String     @id @default(uuid())
   eventId             String

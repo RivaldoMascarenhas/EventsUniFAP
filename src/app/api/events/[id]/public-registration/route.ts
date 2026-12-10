@@ -1,10 +1,56 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { ParticipantService } from "@/lib/services/participantService";
-import { publicRegistrationSchema } from "@/lib/validations";
+import { ParticipantService, NON_RANGE_PARTICIPANT_FILTER } from "@/lib/services/participantService";
+import { ParticipantProfileService } from "@/lib/services/participantProfileService";
+import { publicQuickCheckInSchema, publicRegistrationSchema } from "@/lib/validations";
 import { isValidCPF, getEventRegistrationStatus } from "@/lib/utils";
 import { rateLimiter } from "@/lib/security/rateLimiter";
 import { realtimeService } from "@/lib/services/realtimeService";
+
+function buildPublicParticipantResponse(
+  participant: { id: string; name: string; ticketNumber: number; registeredAt: Date },
+  eventName: string
+) {
+  return {
+    id: participant.id,
+    name: participant.name,
+    ticketNumber: participant.ticketNumber,
+    eventName,
+    registeredAt: participant.registeredAt,
+  };
+}
+
+async function broadcastParticipantJoined(
+  eventId: string,
+  participant: { name: string; ticketNumber: number }
+) {
+  const totalParticipants = await prisma.participant.count({
+    where: {
+      eventId,
+      ...NON_RANGE_PARTICIPANT_FILTER,
+    },
+  });
+
+  realtimeService
+    .publish(eventId, {
+      type: "participant:registered",
+      eventId,
+      participantCount: totalParticipants,
+      latestParticipant: {
+        name: participant.name,
+        ticketNumber: participant.ticketNumber,
+      },
+    })
+    .catch(() => {});
+
+  realtimeService
+    .broadcastGlobalUpdate({
+      type: "participant:registered",
+      eventId,
+      metadata: { participantCount: totalParticipants },
+    })
+    .catch(() => {});
+}
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -33,12 +79,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       );
     }
 
-    // 3. Schema Parsing
-    const validated = publicRegistrationSchema.parse({
-      ...body,
-      eventId,
-    });
-
     const event = await prisma.event.findUnique({
       where: { id: eventId },
       select: {
@@ -53,10 +93,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     });
 
     if (!event) {
-      return NextResponse.json(
-        { error: "Evento não encontrado." },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: "Evento não encontrado." }, { status: 404 });
     }
 
     const regStatus = getEventRegistrationStatus(event);
@@ -67,13 +104,136 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       );
     }
 
-    // 4. Document Normalization and Algorithmic CPF Validation
-    const cleanDoc = validated.registration.replace(/\D/g, "");
+    // 3A. Fast 1-Step Quick Check-In (CPF or Matrícula lookup from permanent profile)
+    if (body.quickCheckIn === true) {
+      const quickParsed = publicQuickCheckInSchema.parse({
+        ...body,
+        eventId,
+      });
+
+      const rawDoc = quickParsed.registration.trim();
+      const cleanDoc = rawDoc.replace(/\D/g, "");
+      let isCpf = false;
+
+      if (cleanDoc.length === 11) {
+        if (!isValidCPF(cleanDoc)) {
+          return NextResponse.json(
+            { error: "O CPF informado é inválido. Por favor, verifique os 11 dígitos digitados." },
+            { status: 400 }
+          );
+        }
+        isCpf = true;
+      }
+
+      const existingInEvent = await prisma.participant.findFirst({
+        where: {
+          eventId: event.id,
+          OR: isCpf
+            ? [{ cpf: cleanDoc }, { registration: cleanDoc }, { registration: rawDoc }]
+            : [{ registration: rawDoc }],
+        },
+      });
+
+      if (existingInEvent) {
+        return NextResponse.json(
+          {
+            success: true,
+            alreadyRegistered: true,
+            message: `Você já está inscrito neste sorteio! Seu Número da Sorte é #${existingInEvent.ticketNumber}.`,
+            participant: buildPublicParticipantResponse(existingInEvent, event.name),
+          },
+          { status: 200 }
+        );
+      }
+
+      const savedProfile = await ParticipantProfileService.findByDocument(rawDoc);
+      if (!savedProfile) {
+        return NextResponse.json({ needsRegistration: true }, { status: 200 });
+      }
+
+      const profileEmailTaken = savedProfile.email
+        ? await prisma.participant.findFirst({
+            where: { eventId: event.id, email: savedProfile.email.toLowerCase() },
+            select: { id: true },
+          })
+        : null;
+
+      const resolvedCpf = savedProfile.cpf || (isCpf ? cleanDoc : null);
+      const resolvedRegistration =
+        savedProfile.registration && savedProfile.registration !== resolvedCpf
+          ? savedProfile.registration
+          : !isCpf
+            ? rawDoc
+            : null;
+
+      try {
+        const participant = await ParticipantService.registerParticipant({
+          eventId: event.id,
+          name: savedProfile.name.trim(),
+          cpf: resolvedCpf,
+          registration: resolvedRegistration,
+          email: profileEmailTaken ? null : savedProfile.email,
+          phone: savedProfile.phone,
+          category: savedProfile.category || "Aluno de Graduação",
+          isEligible: true,
+        });
+
+        ParticipantProfileService.upsertFromRegistration({
+          name: participant.name,
+          cpf: resolvedCpf,
+          registration: resolvedRegistration,
+          email: savedProfile.email,
+          phone: savedProfile.phone,
+          category: participant.category,
+        }).catch(() => {});
+
+        await broadcastParticipantJoined(event.id, participant);
+
+        return NextResponse.json(
+          {
+            success: true,
+            alreadyRegistered: false,
+            quickRegistered: true,
+            participant: buildPublicParticipantResponse(participant, event.name),
+          },
+          { status: 201 }
+        );
+      } catch (quickErr: any) {
+        const existingAfterRace = await prisma.participant.findFirst({
+          where: {
+            eventId: event.id,
+            OR: isCpf
+              ? [{ cpf: cleanDoc }, { registration: cleanDoc }, { registration: rawDoc }]
+              : [{ registration: rawDoc }],
+          },
+        });
+        if (existingAfterRace) {
+          return NextResponse.json(
+            {
+              success: true,
+              alreadyRegistered: true,
+              message: `Você já está inscrito neste sorteio! Seu Número da Sorte é #${existingAfterRace.ticketNumber}.`,
+              participant: buildPublicParticipantResponse(existingAfterRace, event.name),
+            },
+            { status: 200 }
+          );
+        }
+        throw quickErr;
+      }
+    }
+
+    // 3B. Full First-Time Registration
+    const validated = publicRegistrationSchema.parse({
+      ...body,
+      eventId,
+    });
+
+    const rawDoc = validated.registration.trim();
+    const cleanDoc = rawDoc.replace(/\D/g, "");
     let isCpf = false;
     let isMatricula = false;
 
     if (cleanDoc.length === 11) {
-      // It's formatted like a CPF -> validate mathematical digits (módulo 11)
       if (!isValidCPF(cleanDoc)) {
         return NextResponse.json(
           {
@@ -87,91 +247,77 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       isMatricula = true;
     }
 
-    // 5. Anti-Fraud Duplication Check: Prevent 1 person from gaining multiple tickets
+    const dupConditions: any[] = [];
+    if (isCpf) {
+      dupConditions.push({ cpf: cleanDoc }, { registration: cleanDoc }, { registration: rawDoc });
+    }
+    if (isMatricula) {
+      dupConditions.push({ registration: rawDoc });
+    }
+    if (validated.email && validated.email.trim()) {
+      dupConditions.push({ email: validated.email.trim().toLowerCase() });
+    }
+
     const existing = await prisma.participant.findFirst({
       where: {
         eventId: event.id,
-        OR: [
-          ...(isCpf ? [{ cpf: cleanDoc }] : []),
-          ...(isMatricula ? [{ registration: validated.registration.trim() }] : []),
-          ...(validated.email && validated.email.trim() ? [{ email: validated.email.trim().toLowerCase() }] : []),
-        ],
+        OR: dupConditions,
       },
     });
 
     if (existing) {
-      // Return existing ticket smoothly without creating extra tickets
       return NextResponse.json(
         {
           success: true,
           alreadyRegistered: true,
           message: `Você já está inscrito neste sorteio! Seu Número da Sorte é #${existing.ticketNumber}.`,
-          participant: {
-            id: existing.id,
-            name: existing.name,
-            ticketNumber: existing.ticketNumber,
-            registration: existing.registration,
-            eventName: event.name,
-            registeredAt: existing.registeredAt,
-          },
+          participant: buildPublicParticipantResponse(existing, event.name),
         },
         { status: 200 }
       );
     }
 
-    // 6. Secure Server-Side Ticket Registration
     try {
+      const cleanEmail = validated.email ? validated.email.trim().toLowerCase() : null;
+      const cleanPhone = validated.phone ? validated.phone.trim() : null;
+      const cleanCategory = validated.category || "Aluno de Graduação";
+
       const participant = await ParticipantService.registerParticipant({
         eventId: event.id,
         name: validated.name.trim(),
         cpf: isCpf ? cleanDoc : null,
-        registration: isMatricula ? validated.registration.trim() : null,
-        email: validated.email ? validated.email.trim().toLowerCase() : null,
-        phone: validated.phone ? validated.phone.trim() : null,
-        category: validated.category || "Aluno de Graduação",
+        registration: isMatricula ? rawDoc : null,
+        email: cleanEmail,
+        phone: cleanPhone,
+        category: cleanCategory,
         isEligible: true,
       });
 
-      // 7. Realtime Broadcast to Presentation Screen & Admin Dashboards
-      const totalParticipants = await prisma.participant.count({ where: { eventId: event.id } });
-
-      realtimeService.publish(event.id, {
-        type: "participant:registered",
-        eventId: event.id,
-        participantCount: totalParticipants,
+      // Persist permanent profile for future 1-step CPF check-ins
+      ParticipantProfileService.upsertFromRegistration({
+        name: participant.name,
+        cpf: isCpf ? cleanDoc : null,
+        registration: isMatricula ? rawDoc : null,
+        email: cleanEmail,
+        phone: cleanPhone,
+        category: cleanCategory,
       }).catch(() => {});
 
-      realtimeService.broadcastGlobalUpdate({
-        type: "participant:registered",
-        eventId: event.id,
-        metadata: { participantCount: totalParticipants },
-      }).catch(() => {});
+      await broadcastParticipantJoined(event.id, participant);
 
       return NextResponse.json(
         {
           success: true,
           alreadyRegistered: false,
-          participant: {
-            id: participant.id,
-            name: participant.name,
-            ticketNumber: participant.ticketNumber,
-            registration: participant.registration,
-            eventName: event.name,
-            registeredAt: participant.registeredAt,
-          },
+          participant: buildPublicParticipantResponse(participant, event.name),
         },
         { status: 201 }
       );
     } catch (regError: any) {
-      // If concurrent request registered the participant simultaneously, recover gracefully
       const existingAfterRace = await prisma.participant.findFirst({
         where: {
           eventId: event.id,
-          OR: [
-            ...(isCpf ? [{ cpf: cleanDoc }] : []),
-            ...(isMatricula ? [{ registration: validated.registration.trim() }] : []),
-            ...(validated.email && validated.email.trim() ? [{ email: validated.email.trim().toLowerCase() }] : []),
-          ],
+          OR: dupConditions,
         },
       });
 
@@ -181,14 +327,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             success: true,
             alreadyRegistered: true,
             message: `Você já está inscrito neste sorteio! Seu Número da Sorte é #${existingAfterRace.ticketNumber}.`,
-            participant: {
-              id: existingAfterRace.id,
-              name: existingAfterRace.name,
-              ticketNumber: existingAfterRace.ticketNumber,
-              registration: existingAfterRace.registration,
-              eventName: event.name,
-              registeredAt: existingAfterRace.registeredAt,
-            },
+            participant: buildPublicParticipantResponse(existingAfterRace, event.name),
           },
           { status: 200 }
         );

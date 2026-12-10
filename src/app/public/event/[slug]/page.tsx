@@ -1,18 +1,15 @@
 "use client";
 
 import React, { useState, useEffect, useRef, use, useCallback } from "react";
-import Image from "next/image";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { publicRegistrationSchema, PublicRegistrationInput } from "@/lib/validations";
 import { Button } from "@/components/ui/Button";
 import { Input, Label } from "@/components/ui/Input";
-import { Card, CardContent } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { useToast } from "@/components/ui/ToastProvider";
 import {
   Sparkles,
-  Ticket,
   CheckCircle2,
   Calendar,
   MapPin,
@@ -25,9 +22,10 @@ import {
   Copy,
   ShieldCheck,
   RefreshCw,
-  AlertCircle,
+  ArrowRight,
+  ArrowLeft,
 } from "lucide-react";
-import { formatDate, formatDateTime, padNumber } from "@/lib/utils";
+import { formatDate, padNumber } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
 import { BrandLogo } from "@/components/branding/BrandLogo";
 
@@ -37,8 +35,13 @@ export default function PublicEventRegistrationPage({ params }: { params: Promis
 
   const [event, setEvent] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [step, setStep] = useState<"lookup" | "register">("lookup");
+  const [docInput, setDocInput] = useState("");
+  const [lookupError, setLookupError] = useState<string | null>(null);
+  const [isLookingUp, setIsLookingUp] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [registeredTicket, setRegisteredTicket] = useState<any>(null);
+  const [isQuickReturning, setIsQuickReturning] = useState(false);
   const [countdown, setCountdown] = useState<string>("");
   const honeypotRef = useRef<HTMLInputElement>(null);
 
@@ -46,6 +49,7 @@ export default function PublicEventRegistrationPage({ params }: { params: Promis
     register,
     handleSubmit,
     setValue,
+    reset,
     formState: { errors },
   } = useForm<PublicRegistrationInput>({
     resolver: zodResolver(publicRegistrationSchema),
@@ -117,6 +121,66 @@ export default function PublicEventRegistrationPage({ params }: { params: Promis
     return () => clearInterval(interval);
   }, [event, isRegistrationOpen, loadEvent]);
 
+  const handleQuickLookup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!event) return;
+
+    const trimmed = docInput.trim();
+    if (trimmed.length < 3) {
+      setLookupError("Informe seu CPF (11 dígitos) ou Matrícula.");
+      return;
+    }
+
+    setLookupError(null);
+    setIsLookingUp(true);
+
+    try {
+      const res = await fetch(`/api/events/${event.id}/public-registration`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          eventId: event.id,
+          registration: trimmed,
+          quickCheckIn: true,
+          _hp_unifap: honeypotRef.current?.value || "",
+        }),
+      });
+
+      const resData = await res.json();
+      if (!res.ok) {
+        throw new Error(resData.error || "Não foi possível verificar seu cadastro.");
+      }
+
+      if (resData.participant) {
+        setRegisteredTicket(resData.participant);
+        setIsQuickReturning(Boolean(resData.quickRegistered));
+        if (resData.alreadyRegistered) {
+          info(
+            "Cadastro Localizado",
+            `Você já está inscrito neste sorteio! Seu número é #${padNumber(resData.participant.ticketNumber, 3)}.`
+          );
+        } else {
+          success(
+            "Bem-vindo(a) de volta!",
+            `Cadastro localizado! Seu número da sorte é #${padNumber(resData.participant.ticketNumber, 3)}.`
+          );
+        }
+        return;
+      }
+
+      if (resData.needsRegistration) {
+        setValue("eventId", event.id);
+        setValue("registration", trimmed);
+        setStep("register");
+      }
+    } catch (err: any) {
+      setLookupError(err.message);
+      error("Atenção", err.message);
+    } finally {
+      setIsLookingUp(false);
+    }
+  };
+
   const onSubmit = async (data: PublicRegistrationInput) => {
     if (!event) return;
     setIsSubmitting(true);
@@ -134,6 +198,7 @@ export default function PublicEventRegistrationPage({ params }: { params: Promis
       const resData = await res.json();
       if (!res.ok) throw new Error(resData.error || "Erro ao realizar inscrição.");
 
+      setIsQuickReturning(false);
       setRegisteredTicket(resData.participant);
       if (resData.alreadyRegistered) {
         info("Cadastro Localizado", `Você já está inscrito neste sorteio! Seu número é #${padNumber(resData.participant.ticketNumber, 3)}.`);
@@ -145,6 +210,22 @@ export default function PublicEventRegistrationPage({ params }: { params: Promis
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleResetForAnotherPerson = () => {
+    setRegisteredTicket(null);
+    setIsQuickReturning(false);
+    setDocInput("");
+    setLookupError(null);
+    setStep("lookup");
+    reset({
+      eventId: event?.id || "",
+      name: "",
+      registration: "",
+      email: "",
+      phone: "",
+      category: "",
+    });
   };
 
   const copyTicket = () => {
@@ -249,120 +330,196 @@ export default function PublicEventRegistrationPage({ params }: { params: Promis
               </Button>
             </motion.div>
           ) : !registeredTicket ? (
-            /* Registration Form */
-            <motion.div
-              key="form"
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="glass-panel rounded-3xl p-6 sm:p-8 shadow-2xl border border-white/40"
-            >
-              {/* Event Badge Info */}
-              <div className="border-b border-slate-200/80 pb-4 mb-5 text-left">
-                <h1 className="text-xl font-extrabold text-unifap-navy tracking-tight leading-tight">
-                  {event.name}
-                </h1>
-                <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 font-medium mt-2">
-                  {event.date && (
-                    <span className="flex items-center gap-1">
-                      <Calendar className="w-3.5 h-3.5 text-unifap-gold" />
-                      {formatDate(event.date)}
-                    </span>
-                  )}
-                  {event.location && (
-                    <span className="flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5 text-unifap-light" />
-                      {event.location}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-                {/* Anti-bot honeypot field (hidden from real users) */}
-                <input
-                  ref={honeypotRef}
-                  type="text"
-                  name="_hp_unifap"
-                  tabIndex={-1}
-                  autoComplete="off"
-                  className="hidden opacity-0 absolute -z-10"
-                  aria-hidden="true"
-                />
-
-                <div>
-                  <Label required>Nome Completo</Label>
-                  <Input
-                    placeholder="Seu nome completo"
-                    leftIcon={<User className="w-4 h-4" />}
-                    error={errors.name?.message}
-                    {...register("name")}
-                  />
-                </div>
-
-                <div>
-                  <Label required>Matrícula ou CPF</Label>
-                  <Input
-                    placeholder="202310000 ou 000.000.000-00"
-                    leftIcon={<Hash className="w-4 h-4" />}
-                    error={errors.registration?.message}
-                    {...register("registration")}
-                  />
-                </div>
-
-                <div>
-                  <Label required>Perfil / Curso / Setor</Label>
-                  <Input
-                    placeholder="Ex: Aluno (Direito), Professor, Convidado, Colaborador..."
-                    leftIcon={<GraduationCap className="w-4 h-4" />}
-                    error={errors.category?.message}
-                    {...register("category")}
-                  />
-                </div>
-
-                {/* Optional Contact Fields */}
-                <div className="pt-2 border-t border-slate-200/60 space-y-3">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    Notificações de Premiação (Opcional)
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <Label>E-mail</Label>
-                      <Input
-                        type="email"
-                        placeholder="seu.email@unifapce.edu.br"
-                        leftIcon={<Mail className="w-4 h-4" />}
-                        error={errors.email?.message}
-                        {...register("email")}
-                      />
-                    </div>
-
-                    <div>
-                      <Label>Telefone / WhatsApp</Label>
-                      <Input
-                        placeholder="(88) 99999-9999"
-                        leftIcon={<Phone className="w-4 h-4" />}
-                        error={errors.phone?.message}
-                        {...register("phone")}
-                      />
-                    </div>
+            step === "lookup" ? (
+              /* STEP 1: Fast CPF / Matrícula Quick Check-In */
+              <motion.div
+                key="lookup"
+                initial={{ opacity: 0, y: 15 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                className="glass-panel rounded-3xl p-6 sm:p-8 shadow-2xl border border-white/40"
+              >
+                {/* Event Badge Info */}
+                <div className="border-b border-slate-200/80 pb-4 mb-5 text-left">
+                  <h1 className="text-xl font-extrabold text-unifap-navy tracking-tight leading-tight">
+                    {event.name}
+                  </h1>
+                  <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 font-medium mt-2">
+                    {event.date && (
+                      <span className="flex items-center gap-1">
+                        <Calendar className="w-3.5 h-3.5 text-unifap-gold" />
+                        {formatDate(event.date)}
+                      </span>
+                    )}
+                    {event.location && (
+                      <span className="flex items-center gap-1">
+                        <MapPin className="w-3.5 h-3.5 text-unifap-light" />
+                        {event.location}
+                      </span>
+                    )}
                   </div>
                 </div>
 
-                <div className="pt-3">
-                  <Button
-                    type="submit"
-                    variant="gold"
-                    size="lg"
-                    className="w-full text-base font-black shadow-lg shadow-amber-500/25"
-                    isLoading={isSubmitting}
+                <div className="p-3.5 rounded-2xl bg-blue-50/90 border border-blue-200 text-xs text-unifap-navy font-medium mb-5 leading-relaxed">
+                  <strong>Já participou antes?</strong> Digite apenas seu <strong>CPF ou Matrícula</strong> para gerar seu número da sorte na hora. Se for sua primeira vez, o cadastro será exibido logo em seguida.
+                </div>
+
+                <form onSubmit={handleQuickLookup} className="space-y-4">
+                  <input
+                    ref={honeypotRef}
+                    type="text"
+                    name="_hp_unifap"
+                    tabIndex={-1}
+                    autoComplete="off"
+                    className="hidden opacity-0 absolute -z-10"
+                    aria-hidden="true"
+                  />
+
+                  <div>
+                    <Label required>CPF ou Matrícula</Label>
+                    <Input
+                      placeholder="000.000.000-00 ou Matrícula"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      leftIcon={<Hash className="w-4 h-4" />}
+                      value={docInput}
+                      onChange={(e) => {
+                        setDocInput(e.target.value);
+                        if (lookupError) setLookupError(null);
+                      }}
+                      error={lookupError || undefined}
+                      className="text-base h-12"
+                      required
+                    />
+                  </div>
+
+                  <div className="pt-1">
+                    <Button
+                      type="submit"
+                      variant="gold"
+                      size="lg"
+                      className="w-full text-base font-black shadow-lg shadow-amber-500/25"
+                      isLoading={isLookingUp}
+                      rightIcon={<ArrowRight className="w-5 h-5" />}
+                    >
+                      CONTINUAR / GERAR MEU NÚMERO
+                    </Button>
+                  </div>
+                </form>
+              </motion.div>
+            ) : (
+              /* STEP 2: Full First-Time Registration Form */
+              <motion.div
+                key="form"
+                initial={{ opacity: 0, y: 15 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                className="glass-panel rounded-3xl p-6 sm:p-8 shadow-2xl border border-white/40"
+              >
+                <div className="border-b border-slate-200/80 pb-4 mb-4 text-left">
+                  <h1 className="text-xl font-extrabold text-unifap-navy tracking-tight leading-tight">
+                    {event.name}
+                  </h1>
+                  <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
+                    <strong>Primeiro cadastro!</strong> Preencha uma única vez — nos próximos eventos bastará informar seu CPF.
+                  </p>
+                </div>
+
+                {/* Confirmed Document Header */}
+                <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Hash className="w-4 h-4 text-unifap-navy shrink-0" />
+                    <span className="text-slate-500">Documento:</span>
+                    <strong className="font-mono text-unifap-navy truncate">{docInput}</strong>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setStep("lookup")}
+                    className="inline-flex items-center gap-1 font-bold text-unifap-blue hover:text-unifap-navy shrink-0"
                   >
-                    GERAR MEU NÚMERO DA SORTE
-                  </Button>
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Alterar</span>
+                  </button>
                 </div>
-              </form>
-            </motion.div>
+
+                <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+                  {/* Anti-bot honeypot field */}
+                  <input
+                    ref={honeypotRef}
+                    type="text"
+                    name="_hp_unifap"
+                    tabIndex={-1}
+                    autoComplete="off"
+                    className="hidden opacity-0 absolute -z-10"
+                    aria-hidden="true"
+                  />
+
+                  <input type="hidden" {...register("registration")} />
+
+                  <div>
+                    <Label required>Nome Completo</Label>
+                    <Input
+                      placeholder="Seu nome completo"
+                      leftIcon={<User className="w-4 h-4" />}
+                      error={errors.name?.message}
+                      {...register("name")}
+                    />
+                  </div>
+
+                  <div>
+                    <Label required>Perfil / Curso / Setor</Label>
+                    <Input
+                      placeholder="Ex: Aluno (Direito), Professor, Convidado, Colaborador..."
+                      leftIcon={<GraduationCap className="w-4 h-4" />}
+                      error={errors.category?.message}
+                      {...register("category")}
+                    />
+                  </div>
+
+                  {/* Optional Contact Fields */}
+                  <div className="pt-2 border-t border-slate-200/60 space-y-3">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      Notificações de Premiação (Opcional)
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <Label>E-mail</Label>
+                        <Input
+                          type="email"
+                          placeholder="seu.email@unifapce.edu.br"
+                          leftIcon={<Mail className="w-4 h-4" />}
+                          error={errors.email?.message}
+                          {...register("email")}
+                        />
+                      </div>
+
+                      <div>
+                        <Label>Telefone / WhatsApp</Label>
+                        <Input
+                          placeholder="(88) 99999-9999"
+                          leftIcon={<Phone className="w-4 h-4" />}
+                          error={errors.phone?.message}
+                          {...register("phone")}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="pt-3">
+                    <Button
+                      type="submit"
+                      variant="gold"
+                      size="lg"
+                      className="w-full text-base font-black shadow-lg shadow-amber-500/25"
+                      isLoading={isSubmitting}
+                    >
+                      GERAR MEU NÚMERO DA SORTE
+                    </Button>
+                  </div>
+                </form>
+              </motion.div>
+            )
           ) : (
             /* Digital Lucky Ticket Confirmation Card */
             <motion.div
@@ -379,7 +536,10 @@ export default function PublicEventRegistrationPage({ params }: { params: Promis
                 <CheckCircle2 className="w-9 h-9" />
               </div>
 
-              <Badge variant="gold" className="mb-2">Inscrição Validada</Badge>
+              <div className="flex flex-wrap items-center justify-center gap-1.5 mb-2">
+                <Badge variant="gold">Inscrição Validada</Badge>
+                {isQuickReturning && <Badge variant="success">Bem-vindo(a) de volta!</Badge>}
+              </div>
               <h2 className="text-lg font-bold text-slate-800">Você está concorrendo!</h2>
               <p className="text-xs text-slate-500 mb-6">{registeredTicket.eventName}</p>
 
@@ -396,10 +556,17 @@ export default function PublicEventRegistrationPage({ params }: { params: Promis
                 </div>
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 <Button variant="primary" size="md" className="w-full" onClick={copyTicket} leftIcon={<Copy className="w-4 h-4" />}>
                   Copiar Número do Bilhete
                 </Button>
+                <button
+                  type="button"
+                  onClick={handleResetForAnotherPerson}
+                  className="text-xs font-semibold text-slate-500 hover:text-unifap-navy underline underline-offset-2 transition py-1"
+                >
+                  Inscrever outra pessoa
+                </button>
                 <p className="text-[11px] text-slate-400">
                   Fique atento ao telão durante o evento! Boa sorte!
                 </p>

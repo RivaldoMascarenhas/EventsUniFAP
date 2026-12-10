@@ -21,7 +21,10 @@ export default withAuth(
     }
 
     // Operator / Admin only routes
-    if (pathname.startsWith("/admin/quick-draw") && token?.role === "PRESENTER") {
+    if (
+      (pathname.startsWith("/admin/quick-draw") || pathname.startsWith("/admin/participants")) &&
+      token?.role === "PRESENTER"
+    ) {
       return NextResponse.redirect(new URL("/admin/dashboard", req.url));
     }
 
