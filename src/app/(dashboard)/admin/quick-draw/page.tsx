@@ -18,6 +18,7 @@ import { SlotNumberReel } from "@/components/ui/SlotNumberReel";
 import { getSupabaseBrowserClient } from "@/lib/supabaseClient";
 import { padNumber, slugify, formatDateTime } from "@/lib/utils";
 import { motion } from "framer-motion";
+import QRCode from "qrcode";
 import {
   Zap,
   Trophy,
@@ -41,6 +42,12 @@ import {
   ArrowRight,
   RefreshCw,
   CalendarPlus,
+  QrCode,
+  Users,
+  Download,
+  ExternalLink,
+  UserPlus,
+  Search,
 } from "lucide-react";
 
 const RANGE_PRESETS = [
@@ -70,6 +77,15 @@ interface CancelTarget {
   prizeName: string;
 }
 
+function isParticipantDrawWinner(
+  drawType?: string | null,
+  participant?: { category?: string | null; registration?: string | null } | null
+) {
+  if (drawType && drawType !== "RANGE") return true;
+  if (!participant) return false;
+  return Boolean(participant.registration) || participant.category !== "Sorteio por Intervalo";
+}
+
 export default function QuickDrawPage() {
   const { success, error, info } = useToast();
 
@@ -84,6 +100,25 @@ export default function QuickDrawPage() {
   const [ineligibleNumbers, setIneligibleNumbers] = useState<number[]>([]);
   const [presentationTokenUrl, setPresentationTokenUrl] = useState<string>("");
   const [isEventLoading, setIsEventLoading] = useState(false);
+
+  // Dual mode: RANGE (Intervalo Rápido) or PARTICIPANTS (QR Code / Inscritos)
+  const [drawMode, setDrawMode] = useState<"RANGE" | "PARTICIPANTS">("RANGE");
+  const [registeredParticipants, setRegisteredParticipants] = useState<any[]>([]);
+  const [registeredTotal, setRegisteredTotal] = useState(0);
+  const [registeredEligible, setRegisteredEligible] = useState(0);
+  const [participantSearch, setParticipantSearch] = useState("");
+  const [isLoadingParticipants, setIsLoadingParticipants] = useState(false);
+  const [qrCodeDataUrl, setQrCodeDataUrl] = useState("");
+  const [isQrModalOpen, setIsQrModalOpen] = useState(false);
+
+  // Modal: Manual Participant
+  const [isAddParticipantModalOpen, setIsAddParticipantModalOpen] = useState(false);
+  const [manualParticipantForm, setManualParticipantForm] = useState({
+    name: "",
+    registration: "",
+    category: "",
+  });
+  const [isSavingParticipant, setIsSavingParticipant] = useState(false);
 
   // Range inputs (string state for smooth typing, numeric derived for calculations)
   const [minInput, setMinInput] = useState("1");
@@ -194,6 +229,42 @@ export default function QuickDrawPage() {
     } catch {}
   }, []);
 
+  // Fetch registered participants (excluding synthetic range placeholders)
+  const fetchRegisteredParticipants = useCallback(
+    async (eventId: string, search = "", silent = false) => {
+      if (!eventId) return;
+      try {
+        if (!silent) setIsLoadingParticipants(true);
+        const query = new URLSearchParams({
+          excludeRangePlaceholders: "true",
+          limit: "200",
+        });
+        if (search.trim()) query.set("search", search.trim());
+
+        const res = await fetch(`/api/events/${eventId}/participants?${query.toString()}`, {
+          cache: "no-store",
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setRegisteredParticipants(data.items || []);
+          if (!search.trim() && typeof data.total === "number") {
+            setRegisteredTotal(data.total);
+          }
+          if (typeof data.eligibleCount === "number") {
+            setRegisteredEligible(data.eligibleCount);
+          } else if (!search.trim() && typeof data.total === "number") {
+            setRegisteredEligible(data.total);
+          }
+        }
+      } catch {
+        // Non-blocking background refresh
+      } finally {
+        if (!silent) setIsLoadingParticipants(false);
+      }
+    },
+    []
+  );
+
   // Fetch details for the selected event
   const fetchSelectedEventDetails = useCallback(
     async (eventId: string, silent = false) => {
@@ -230,13 +301,15 @@ export default function QuickDrawPage() {
           if (avail.some((p: any) => p.id === prev)) return prev;
           return avail.length > 0 ? avail[0].id : "";
         });
+
+        await fetchRegisteredParticipants(eventId, "", silent);
       } catch (err: any) {
         if (!silent) error("Erro", err.message);
       } finally {
         if (!silent) setIsEventLoading(false);
       }
     },
-    [error]
+    [error, fetchRegisteredParticipants]
   );
 
   // Sync localStorage & realtime channel when selectedEventId changes
@@ -245,6 +318,9 @@ export default function QuickDrawPage() {
 
     try {
       localStorage.setItem("unifap_quick_draw_event_id", selectedEventId);
+
+      const savedMode = localStorage.getItem(`unifap_quick_mode_${selectedEventId}`);
+      setDrawMode(savedMode === "PARTICIPANTS" ? "PARTICIPANTS" : "RANGE");
 
       const savedRange = localStorage.getItem(`unifap_quick_range_${selectedEventId}`);
       if (savedRange) {
@@ -262,6 +338,10 @@ export default function QuickDrawPage() {
       setTelaoSoundEnabled(savedTelao !== null ? savedTelao === "true" : true);
     } catch {}
 
+    setParticipantSearch("");
+    setRegisteredParticipants([]);
+    setRegisteredTotal(0);
+    setRegisteredEligible(0);
     setLatestWinner(null);
     fetchSelectedEventDetails(selectedEventId);
 
@@ -269,14 +349,48 @@ export default function QuickDrawPage() {
     if (!supabase) return;
 
     const ch = supabase.channel(`presentation:${selectedEventId}`);
-    ch.subscribe();
+    ch.on("broadcast", { event: "state_change" }, ({ payload }) => {
+      if (payload?.type === "participant:registered") {
+        fetchRegisteredParticipants(selectedEventId, "", true);
+      }
+    }).subscribe();
     supabaseChannelRef.current = ch;
 
     return () => {
       supabase.removeChannel(ch);
       supabaseChannelRef.current = null;
     };
-  }, [selectedEventId, fetchSelectedEventDetails]);
+  }, [selectedEventId, fetchSelectedEventDetails, fetchRegisteredParticipants]);
+
+  // Light background polling while managing QR Code / Inscritos tab
+  useEffect(() => {
+    if (!selectedEventId || drawMode !== "PARTICIPANTS") return;
+    const interval = setInterval(() => {
+      if (!isDrawing) {
+        fetchRegisteredParticipants(selectedEventId, participantSearch, true);
+      }
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [selectedEventId, drawMode, isDrawing, participantSearch, fetchRegisteredParticipants]);
+
+  // Generate QR Code data URL for public registration link
+  useEffect(() => {
+    if (!eventData?.slug || typeof window === "undefined") {
+      setQrCodeDataUrl("");
+      return;
+    }
+    const regUrl = `${window.location.origin}/public/event/${eventData.slug}`;
+    QRCode.toDataURL(regUrl, {
+      width: 800,
+      margin: 2,
+      color: {
+        dark: "#002B49",
+        light: "#FFFFFF",
+      },
+    })
+      .then(setQrCodeDataUrl)
+      .catch(() => setQrCodeDataUrl(""));
+  }, [eventData?.slug]);
 
   // Persist range per event
   const persistRange = useCallback(
@@ -366,7 +480,112 @@ export default function QuickDrawPage() {
   const totalInRange = Math.max(0, effectiveMax - effectiveMin + 1);
   const remainingInRange = Math.max(0, totalInRange - blockedNumbersInRange.length);
   const isRangeTooLarge = effectiveMax - effectiveMin > MAX_RANGE_SPAN;
-  const stageDigits = getDisplayDigits(effectiveMax, effectiveMax);
+
+  const filteredParticipants = useMemo(() => {
+    const q = participantSearch.trim().toLowerCase();
+    if (!q) return registeredParticipants;
+    return registeredParticipants.filter((p) => {
+      const nameMatch = (p.name || "").toLowerCase().includes(q);
+      const regMatch = (p.registration || "").toLowerCase().includes(q);
+      const numMatch = String(p.ticketNumber || "").includes(q);
+      return nameMatch || regMatch || numMatch;
+    });
+  }, [registeredParticipants, participantSearch]);
+
+  const maxParticipantTicket = useMemo(() => {
+    let highest = 100;
+    registeredParticipants.forEach((p) => {
+      if (typeof p.ticketNumber === "number" && p.ticketNumber > highest) {
+        highest = p.ticketNumber;
+      }
+    });
+    return highest;
+  }, [registeredParticipants]);
+
+  const stageDigits =
+    drawMode === "PARTICIPANTS"
+      ? getDisplayDigits(maxParticipantTicket, maxParticipantTicket)
+      : getDisplayDigits(effectiveMax, effectiveMax);
+
+  const registrationUrl = useMemo(() => {
+    if (!eventData?.slug || typeof window === "undefined") return "";
+    return `${window.location.origin}/public/event/${eventData.slug}`;
+  }, [eventData?.slug]);
+
+  const handleSwitchMode = (mode: "RANGE" | "PARTICIPANTS") => {
+    if (isDrawing) return;
+    setDrawMode(mode);
+    if (selectedEventId) {
+      try {
+        localStorage.setItem(`unifap_quick_mode_${selectedEventId}`, mode);
+      } catch {}
+      if (mode === "PARTICIPANTS") {
+        fetchRegisteredParticipants(selectedEventId, participantSearch, true);
+      }
+    }
+  };
+
+  const handleShowQrOnScreen = async () => {
+    if (!selectedEventId) return;
+    await broadcastRealtime({
+      type: "qr:show",
+      state: "SHOWING_QR_CODE",
+      participantCount: registeredTotal,
+    });
+    info("QR Code no Telão", "Tela de inscrição por QR Code projetada no Telão 4K.");
+  };
+
+  const handleCopyRegistrationUrl = () => {
+    if (!registrationUrl) return;
+    navigator.clipboard.writeText(registrationUrl);
+    info("Link de Inscrição Copiado!", "Compartilhe ou abra em qualquer celular para cadastrar participantes.");
+  };
+
+  const handleDownloadQrPng = () => {
+    if (!qrCodeDataUrl || !eventData?.slug) return;
+    const link = document.createElement("a");
+    link.href = qrCodeDataUrl;
+    link.download = `qrcode-${eventData.slug}.png`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const handleAddManualParticipant = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedEventId) return;
+    const cleanName = manualParticipantForm.name.trim();
+    if (cleanName.length < 3) {
+      error("Atenção", "O nome do participante deve ter no mínimo 3 caracteres.");
+      return;
+    }
+
+    try {
+      setIsSavingParticipant(true);
+      const res = await fetch(`/api/events/${selectedEventId}/participants`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          eventId: selectedEventId,
+          name: cleanName,
+          registration: manualParticipantForm.registration.trim() || null,
+          category: manualParticipantForm.category.trim() || null,
+          isEligible: true,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Erro ao adicionar participante.");
+
+      success("Participante Inscrito!", `${data.name} recebeu o número #${padNumber(data.ticketNumber, 3)}.`);
+      setManualParticipantForm({ name: "", registration: "", category: "" });
+      setIsAddParticipantModalOpen(false);
+      await fetchRegisteredParticipants(selectedEventId, "", true);
+    } catch (err: any) {
+      error("Erro ao cadastrar", err.message);
+    } finally {
+      setIsSavingParticipant(false);
+    }
+  };
 
   // Actions: Copy screen link
   const copyPresentationUrl = () => {
@@ -590,37 +809,64 @@ export default function QuickDrawPage() {
     if (!winner) return;
     setLatestWinner(winner);
 
-    const digits = getDisplayDigits(winner.drawnNumber, effectiveMax);
+    const isNamedWinner = isParticipantDrawWinner(winner.drawType, winner.winner);
+    const digits = getDisplayDigits(
+      winner.drawnNumber,
+      isNamedWinner ? maxParticipantTicket : effectiveMax
+    );
+    const formattedNum = `#${padNumber(winner.drawnNumber, digits)}`;
     soundEngine.play("DRAW_RESULT");
     setTimeout(() => {
       soundEngine.play("WINNER");
       fireInstitutionalConfetti();
-      success("Número Sorteado!", `#${padNumber(winner.drawnNumber, digits)} — ${winner.prize?.name}`);
+      if (isNamedWinner) {
+        success(
+          "Ganhador Sorteado!",
+          `${formattedNum} — ${winner.winner?.name || winner.drawnName} (${winner.prize?.name})`
+        );
+      } else {
+        success("Número Sorteado!", `${formattedNum} — ${winner.prize?.name}`);
+      }
     }, 120);
 
     fetchSelectedEventDetails(selectedEventId, true);
-  }, [effectiveMax, selectedEventId, fetchSelectedEventDetails, success]);
+  }, [effectiveMax, maxParticipantTicket, selectedEventId, fetchSelectedEventDetails, success]);
 
   // Actions: Direct draw execution (no confirmation popup)
   const handleQuickDraw = async () => {
     if (isDrawing || !selectedEventId || !selectedPrize) return;
 
-    if (isRangeTooLarge) {
-      error("Intervalo muito grande", `O intervalo máximo permitido é de ${MAX_RANGE_SPAN.toLocaleString("pt-BR")} números.`);
-      return;
+    const isParticipantsMode = drawMode === "PARTICIPANTS";
+
+    if (isParticipantsMode) {
+      if (registeredEligible <= 0) {
+        error(
+          "Sem Inscritos Elegíveis",
+          "Projete o QR Code no Telão ou cadastre participantes antes de sortear neste modo."
+        );
+        return;
+      }
+    } else {
+      if (isRangeTooLarge) {
+        error("Intervalo muito grande", `O intervalo máximo permitido é de ${MAX_RANGE_SPAN.toLocaleString("pt-BR")} números.`);
+        return;
+      }
+
+      if (remainingInRange <= 0) {
+        error("Intervalo Esgotado", `Todos os números entre ${effectiveMin} e ${effectiveMax} já foram sorteados ou bloqueados.`);
+        return;
+      }
+
+      persistRange(effectiveMin, effectiveMax);
     }
 
-    if (remainingInRange <= 0) {
-      error("Intervalo Esgotado", `Todos os números entre ${effectiveMin} e ${effectiveMax} já foram sorteados ou bloqueados.`);
-      return;
-    }
-
-    persistRange(effectiveMin, effectiveMax);
     pendingDrawResultRef.current = null;
     setPendingDrawResult(null);
     setLatestWinner(null);
     setIsDrawing(true);
     soundEngine.play("DRAW_START");
+
+    const boundForStage = isParticipantsMode ? maxParticipantTicket : effectiveMax;
 
     // Project drawing state immediately to 4K screen
     await broadcastRealtime({
@@ -628,8 +874,8 @@ export default function QuickDrawPage() {
       state: "DRAWING",
       prizeId: selectedPrize.id,
       prize: selectedPrize,
-      minNumber: effectiveMin,
-      maxNumber: effectiveMax,
+      minNumber: isParticipantsMode ? 1 : effectiveMin,
+      maxNumber: boundForStage,
     });
 
     const idempotencyKey =
@@ -638,19 +884,27 @@ export default function QuickDrawPage() {
         : `quick-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
     try {
+      const requestBody = isParticipantsMode
+        ? {
+            prizeId: selectedPrize.id,
+            drawType: "NUMBER",
+            idempotencyKey,
+          }
+        : {
+            prizeId: selectedPrize.id,
+            drawType: "RANGE",
+            minNumber: effectiveMin,
+            maxNumber: effectiveMax,
+            idempotencyKey,
+          };
+
       const res = await fetch(`/api/events/${selectedEventId}/draw`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "Idempotency-Key": idempotencyKey,
         },
-        body: JSON.stringify({
-          prizeId: selectedPrize.id,
-          drawType: "RANGE",
-          minNumber: effectiveMin,
-          maxNumber: effectiveMax,
-          idempotencyKey,
-        }),
+        body: JSON.stringify(requestBody),
       });
 
       const data = await res.json();
@@ -736,11 +990,10 @@ export default function QuickDrawPage() {
     <div className="space-y-5">
       <PageHeader
         breadcrumbs={[
-          { label: "Dashboard", href: "/admin/dashboard" },
           { label: "Sorteio Rápido" },
         ]}
-        title="Sorteio Rápido por Números"
-        subtitle="Defina o intervalo de números, cadastre os prêmios para o Telão 4K e sorteie sem precisar cadastrar participantes."
+        title="Sorteio Rápido"
+        subtitle="Crie eventos em segundos, sorteie por intervalo de números ou receba inscritos pelo QR Code com controle total do Telão 4K."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -856,6 +1109,15 @@ export default function QuickDrawPage() {
               <Button
                 variant="outline"
                 size="sm"
+                onClick={handleShowQrOnScreen}
+                leftIcon={<QrCode className="w-3.5 h-3.5 text-unifap-navy" />}
+              >
+                QR Code no Telão
+              </Button>
+
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={() => broadcastRealtime({ type: "logo:show", state: "SHOWING_EVENT_LOGO" })}
                 leftIcon={<ImageIcon className="w-3.5 h-3.5 text-unifap-light" />}
               >
@@ -896,90 +1158,308 @@ export default function QuickDrawPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* LEFT COLUMN (5 cols): Step 1 Range + Step 2 Prizes */}
           <div className="lg:col-span-5 space-y-5">
-            {/* Passo 1: Intervalo de Números */}
+            {/* Passo 1: Participantes / Modo de Sorteio */}
             <Card>
-              <CardHeader className="pb-3 flex flex-row items-center justify-between">
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <Hash className="w-4 h-4 text-unifap-gold" />
-                  <span>1. Intervalo de Números</span>
-                </CardTitle>
-                <Badge variant={remainingInRange > 0 ? "gold" : "danger"}>
-                  {remainingInRange} de {totalInRange} livres
-                </Badge>
+              <CardHeader className="pb-3 space-y-3">
+                <div className="flex flex-row items-center justify-between gap-2">
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    {drawMode === "RANGE" ? (
+                      <Hash className="w-4 h-4 text-unifap-gold" />
+                    ) : (
+                      <QrCode className="w-4 h-4 text-unifap-gold" />
+                    )}
+                    <span>1. Participantes / Modo</span>
+                  </CardTitle>
+                  {drawMode === "RANGE" ? (
+                    <Badge variant={remainingInRange > 0 ? "gold" : "danger"}>
+                      {remainingInRange} de {totalInRange} livres
+                    </Badge>
+                  ) : (
+                    <Badge variant={registeredEligible > 0 ? "success" : "gold"}>
+                      {registeredEligible} {registeredEligible === 1 ? "elegível" : "elegíveis"}
+                    </Badge>
+                  )}
+                </div>
+
+                {/* Mode Switcher Tabs */}
+                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200">
+                  <button
+                    type="button"
+                    disabled={isDrawing}
+                    onClick={() => handleSwitchMode("RANGE")}
+                    className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-xs font-bold transition ${
+                      drawMode === "RANGE"
+                        ? "bg-white text-unifap-navy shadow-sm border border-slate-200"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    <Hash className="w-3.5 h-3.5 text-unifap-gold shrink-0" />
+                    <span>Intervalo Rápido</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isDrawing}
+                    onClick={() => handleSwitchMode("PARTICIPANTS")}
+                    className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-xs font-bold transition ${
+                      drawMode === "PARTICIPANTS"
+                        ? "bg-white text-unifap-navy shadow-sm border border-slate-200"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    <QrCode className="w-3.5 h-3.5 text-unifap-navy shrink-0" />
+                    <span>QR Code / Inscritos</span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-black leading-none ${
+                        drawMode === "PARTICIPANTS"
+                          ? "bg-unifap-navy text-unifap-gold"
+                          : "bg-slate-200 text-slate-700"
+                      }`}
+                    >
+                      {registeredTotal}
+                    </span>
+                  </button>
+                </div>
               </CardHeader>
+
               <CardContent className="space-y-4">
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <Label className="text-[11px] font-bold uppercase text-slate-500">Do número</Label>
-                    <Input
-                      type="number"
-                      min={1}
-                      max={1000000}
-                      value={minInput}
-                      onChange={(e) => setMinInput(e.target.value)}
-                      onBlur={handleRangeBlur}
-                      disabled={isDrawing}
-                      className="text-center font-mono text-xl font-black h-12"
-                    />
-                  </div>
-                  <div>
-                    <Label className="text-[11px] font-bold uppercase text-slate-500">Até o número</Label>
-                    <Input
-                      type="number"
-                      min={1}
-                      max={1000000}
-                      value={maxInput}
-                      onChange={(e) => setMaxInput(e.target.value)}
-                      onBlur={handleRangeBlur}
-                      disabled={isDrawing}
-                      className="text-center font-mono text-xl font-black h-12"
-                    />
-                  </div>
-                </div>
-
-                {/* Quick Range Presets */}
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] font-bold text-slate-400 mr-1">Atalhos:</span>
-                  {RANGE_PRESETS.map((preset) => {
-                    const isActive = effectiveMin === preset.min && effectiveMax === preset.max;
-                    return (
-                      <button
-                        key={preset.label}
-                        type="button"
-                        disabled={isDrawing}
-                        onClick={() => applyRangePreset(preset.min, preset.max)}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition ${
-                          isActive
-                            ? "bg-unifap-navy text-white border-unifap-navy shadow-xs"
-                            : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
-                        }`}
-                      >
-                        {preset.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {isRangeTooLarge && (
-                  <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
-                    Reduza o intervalo para no máximo {MAX_RANGE_SPAN.toLocaleString("pt-BR")} números.
-                  </div>
-                )}
-
-                {blockedNumbersInRange.length > 0 && (
-                  <div className="pt-2 border-t border-slate-100">
-                    <div className="text-[10px] font-bold uppercase text-slate-400 mb-1.5">
-                      Já sorteados / bloqueados neste intervalo ({blockedNumbersInRange.length}):
+                {drawMode === "RANGE" ? (
+                  <>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <Label className="text-[11px] font-bold uppercase text-slate-500">Do número</Label>
+                        <Input
+                          type="number"
+                          min={1}
+                          max={1000000}
+                          value={minInput}
+                          onChange={(e) => setMinInput(e.target.value)}
+                          onBlur={handleRangeBlur}
+                          disabled={isDrawing}
+                          className="text-center font-mono text-xl font-black h-12"
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-[11px] font-bold uppercase text-slate-500">Até o número</Label>
+                        <Input
+                          type="number"
+                          min={1}
+                          max={1000000}
+                          value={maxInput}
+                          onChange={(e) => setMaxInput(e.target.value)}
+                          onBlur={handleRangeBlur}
+                          disabled={isDrawing}
+                          className="text-center font-mono text-xl font-black h-12"
+                        />
+                      </div>
                     </div>
-                    <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto pr-1">
-                      {blockedNumbersInRange.map((num) => (
-                        <span
-                          key={num}
-                          className="px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-200 text-[11px] font-mono font-bold"
+
+                    {/* Quick Range Presets */}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] font-bold text-slate-400 mr-1">Atalhos:</span>
+                      {RANGE_PRESETS.map((preset) => {
+                        const isActive = effectiveMin === preset.min && effectiveMax === preset.max;
+                        return (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            disabled={isDrawing}
+                            onClick={() => applyRangePreset(preset.min, preset.max)}
+                            className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition ${
+                              isActive
+                                ? "bg-unifap-navy text-white border-unifap-navy shadow-xs"
+                                : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {isRangeTooLarge && (
+                      <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
+                        Reduza o intervalo para no máximo {MAX_RANGE_SPAN.toLocaleString("pt-BR")} números.
+                      </div>
+                    )}
+
+                    {blockedNumbersInRange.length > 0 && (
+                      <div className="pt-2 border-t border-slate-100">
+                        <div className="text-[10px] font-bold uppercase text-slate-400 mb-1.5">
+                          Já sorteados / bloqueados neste intervalo ({blockedNumbersInRange.length}):
+                        </div>
+                        <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto pr-1">
+                          {blockedNumbersInRange.map((num) => (
+                            <span
+                              key={num}
+                              className="px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-200 text-[11px] font-mono font-bold"
+                            >
+                              #{padNumber(num, stageDigits)}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="space-y-4">
+                    {/* QR Code Registration Card */}
+                    <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                      <div className="flex items-start gap-3">
+                        <button
+                          type="button"
+                          onClick={() => qrCodeDataUrl && setIsQrModalOpen(true)}
+                          className="w-24 h-24 rounded-xl bg-white border border-slate-200 p-1.5 shadow-sm hover:border-unifap-gold transition shrink-0 flex items-center justify-center"
+                          title="Clique para ampliar o QR Code"
                         >
-                          #{padNumber(num, stageDigits)}
-                        </span>
-                      ))}
+                          {qrCodeDataUrl ? (
+                            <img src={qrCodeDataUrl} alt="QR Code de Inscrição" className="w-full h-full object-contain" />
+                          ) : (
+                            <QrCode className="w-8 h-8 text-slate-300" />
+                          )}
+                        </button>
+
+                        <div className="flex-1 min-w-0 space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-xs font-black text-unifap-navy">Cadastro por QR Code</span>
+                            <Badge variant={eventData?.status === "ACTIVE" ? "success" : "gold"}>
+                              {eventData?.status === "ACTIVE" ? "Inscrições Abertas" : eventData?.status || "Ativo"}
+                            </Badge>
+                          </div>
+                          <p className="text-[11px] text-slate-500 leading-relaxed">
+                            O público escaneia, preenche o nome e ganha um Número da Sorte único automaticamente.
+                          </p>
+                          {registrationUrl && (
+                            <div className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-mono text-slate-600 truncate">
+                              {registrationUrl}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <Button
+                          variant="gold"
+                          size="sm"
+                          onClick={handleShowQrOnScreen}
+                          leftIcon={<QrCode className="w-3.5 h-3.5 text-slate-950" />}
+                        >
+                          Projetar no Telão
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={handleCopyRegistrationUrl}
+                          leftIcon={<Copy className="w-3.5 h-3.5" />}
+                        >
+                          Copiar Link
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={handleDownloadQrPng}
+                          disabled={!qrCodeDataUrl}
+                          leftIcon={<Download className="w-3.5 h-3.5" />}
+                        >
+                          Baixar PNG
+                        </Button>
+                        {registrationUrl && (
+                          <a href={registrationUrl} target="_blank" rel="noopener noreferrer" className="w-full">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="w-full"
+                              leftIcon={<ExternalLink className="w-3.5 h-3.5" />}
+                            >
+                              Abrir Página
+                            </Button>
+                          </a>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Registered Participants Live List */}
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                          <Users className="w-4 h-4 text-unifap-navy" />
+                          <span>Inscritos ({registeredTotal})</span>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={isDrawing}
+                            onClick={() => setIsAddParticipantModalOpen(true)}
+                            leftIcon={<UserPlus className="w-3.5 h-3.5 text-unifap-navy" />}
+                          >
+                            + Manual
+                          </Button>
+                          <button
+                            type="button"
+                            onClick={() => fetchRegisteredParticipants(selectedEventId, participantSearch, false)}
+                            className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-unifap-navy transition"
+                            title="Atualizar inscritos"
+                          >
+                            <RefreshCw className={`w-3.5 h-3.5 ${isLoadingParticipants ? "animate-spin" : ""}`} />
+                          </button>
+                        </div>
+                      </div>
+
+                      {registeredTotal > 5 && (
+                        <div className="relative">
+                          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <Input
+                            value={participantSearch}
+                            onChange={(e) => setParticipantSearch(e.target.value)}
+                            placeholder="Buscar por nome, matrícula ou nº..."
+                            className="h-9 pl-8 text-xs"
+                          />
+                        </div>
+                      )}
+
+                      {filteredParticipants.length === 0 ? (
+                        <div className="p-5 rounded-2xl bg-slate-50 border border-dashed border-slate-300 text-center space-y-2">
+                          <Users className="w-7 h-7 text-slate-400 mx-auto" />
+                          <p className="text-xs text-slate-500 leading-relaxed">
+                            {registeredTotal === 0
+                              ? "Nenhum participante inscrito via QR Code ainda. Projete o QR Code no Telão ou envie o link."
+                              : "Nenhum inscrito corresponde à busca informada."}
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 max-h-56 overflow-y-auto bg-white">
+                          {filteredParticipants.map((p: any) => (
+                            <div key={p.id} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <span className="px-2 py-0.5 rounded-md bg-unifap-navy text-unifap-gold font-mono font-black text-[11px] shrink-0">
+                                  #{padNumber(p.ticketNumber, stageDigits)}
+                                </span>
+                                <div className="min-w-0">
+                                  <div className="font-bold text-slate-900 truncate">{p.name}</div>
+                                  <div className="text-[10px] text-slate-500 truncate">
+                                    {p.category || "Geral"}
+                                    {p.registration ? ` • ${p.registration}` : ""}
+                                  </div>
+                                </div>
+                              </div>
+                              {p.isWinner ? (
+                                <Badge variant="gold" className="text-[10px] shrink-0">
+                                  Já ganhou
+                                </Badge>
+                              ) : p.isEligible ? (
+                                <Badge variant="success" className="text-[10px] shrink-0">
+                                  Elegível
+                                </Badge>
+                              ) : (
+                                <Badge variant="danger" className="text-[10px] shrink-0">
+                                  Bloqueado
+                                </Badge>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
@@ -1124,7 +1604,9 @@ export default function QuickDrawPage() {
                   </span>
                 </div>
                 <div className="px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-mono font-bold text-amber-300">
-                  Intervalo: #{padNumber(effectiveMin, stageDigits)} até #{padNumber(effectiveMax, stageDigits)} • {remainingInRange} livres
+                  {drawMode === "PARTICIPANTS"
+                    ? `QR Code: ${registeredTotal} inscritos • ${registeredEligible} elegíveis`
+                    : `Intervalo: #${padNumber(effectiveMin, stageDigits)} até #${padNumber(effectiveMax, stageDigits)} • ${remainingInRange} livres`}
                 </div>
               </div>
 
@@ -1159,79 +1641,106 @@ export default function QuickDrawPage() {
                     )}
                   </div>
                 ) : latestWinner ? (
-                  <motion.div
-                    initial={{ opacity: 0, scale: 0.85 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    transition={{ type: "spring", stiffness: 280, damping: 20 }}
-                    className="space-y-5 w-full max-w-xl"
-                  >
-                    <div className="inline-flex items-center gap-2 px-5 py-1.5 rounded-full bg-unifap-gold text-unifap-dark font-black text-xs uppercase tracking-widest shadow-lg">
-                      <Sparkles className="w-4 h-4 fill-current" />
-                      <span>NÚMERO CONTEMPLADO!</span>
-                    </div>
+                  (() => {
+                    const showParticipantDetails = isParticipantDrawWinner(
+                      latestWinner.drawType,
+                      latestWinner.winner
+                    );
+                    const winnerDigits = getDisplayDigits(
+                      latestWinner.drawnNumber,
+                      showParticipantDetails ? maxParticipantTicket : effectiveMax
+                    );
 
-                    <div className="text-7xl sm:text-8xl font-black font-mono text-white tracking-tight drop-shadow-xl leading-none">
-                      #{padNumber(latestWinner.drawnNumber, getDisplayDigits(latestWinner.drawnNumber, effectiveMax))}
-                    </div>
+                    return (
+                      <motion.div
+                        initial={{ opacity: 0, scale: 0.85 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        transition={{ type: "spring", stiffness: 280, damping: 20 }}
+                        className="space-y-5 w-full max-w-xl"
+                      >
+                        <div className="inline-flex items-center gap-2 px-5 py-1.5 rounded-full bg-unifap-gold text-unifap-dark font-black text-xs uppercase tracking-widest shadow-lg">
+                          <Sparkles className="w-4 h-4 fill-current" />
+                          <span>{showParticipantDetails ? "GANHADOR CONTEMPLADO!" : "NÚMERO CONTEMPLADO!"}</span>
+                        </div>
 
-                    <div className="p-4 rounded-2xl bg-white/10 border border-unifap-gold/50 backdrop-blur-md flex items-center gap-4 text-left">
-                      {latestWinner.prize?.imageUrl ? (
-                        <div className="w-16 h-16 rounded-xl bg-white/95 p-1.5 flex items-center justify-center shrink-0">
-                          <img
-                            src={latestWinner.prize.imageUrl}
-                            alt={latestWinner.prize.name}
-                            className="max-h-full max-w-full object-contain"
-                          />
+                        <div className="text-7xl sm:text-8xl font-black font-mono text-white tracking-tight drop-shadow-xl leading-none">
+                          #{padNumber(latestWinner.drawnNumber, winnerDigits)}
                         </div>
-                      ) : (
-                        <div className="w-14 h-14 rounded-xl bg-unifap-gold/20 border border-unifap-gold/40 flex items-center justify-center shrink-0">
-                          <Trophy className="w-7 h-7 text-unifap-gold" />
-                        </div>
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <div className="text-[10px] uppercase font-bold tracking-wider text-blue-200">
-                          Prêmio Sorteado
-                        </div>
-                        <div className="text-lg font-black text-unifap-gold truncate">
-                          {latestWinner.prize?.name}
-                        </div>
-                        {latestWinner.prize?.sponsor?.name && (
-                          <div className="text-xs text-slate-300 mt-0.5 flex items-center gap-1">
-                            <Building2 className="w-3.5 h-3.5 text-unifap-gold" />
-                            <span>{latestWinner.prize.sponsor.name}</span>
+
+                        {showParticipantDetails && (
+                          <div className="px-5 py-3 rounded-2xl bg-unifap-gold/15 border border-unifap-gold/60 backdrop-blur-md">
+                            <div className="text-2xl font-black text-unifap-gold leading-tight">
+                              {latestWinner.winner?.name || latestWinner.drawnName}
+                            </div>
+                            {(latestWinner.winner?.category || latestWinner.winner?.registration) && (
+                              <div className="text-xs text-slate-200 mt-1 font-semibold">
+                                {latestWinner.winner?.category || "Inscrito"}
+                                {latestWinner.winner?.registration ? ` • Matrícula/CPF: ${latestWinner.winner.registration}` : ""}
+                              </div>
+                            )}
                           </div>
                         )}
-                      </div>
-                    </div>
 
-                    <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-                      {availablePrizes.length > 0 && (
-                        <Button
-                          variant="gold"
-                          size="lg"
-                          onClick={handleAdvanceToNextPrize}
-                          rightIcon={<ArrowRight className="w-4 h-4" />}
-                          className="font-black shadow-lg shadow-amber-500/25"
-                        >
-                          Próximo Prêmio
-                        </Button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() =>
-                          openCancelDrawModal({
-                            drawId: latestWinner.drawId,
-                            drawnNumber: latestWinner.drawnNumber,
-                            prizeName: latestWinner.prize?.name || "Prêmio",
-                          })
-                        }
-                        className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 text-rose-200 border border-rose-400/30 text-xs font-bold transition"
-                      >
-                        <Undo2 className="w-4 h-4" />
-                        <span>Anular / Refazer Sorteio</span>
-                      </button>
-                    </div>
-                  </motion.div>
+                        <div className="p-4 rounded-2xl bg-white/10 border border-unifap-gold/50 backdrop-blur-md flex items-center gap-4 text-left">
+                          {latestWinner.prize?.imageUrl ? (
+                            <div className="w-16 h-16 rounded-xl bg-white/95 p-1.5 flex items-center justify-center shrink-0">
+                              <img
+                                src={latestWinner.prize.imageUrl}
+                                alt={latestWinner.prize.name}
+                                className="max-h-full max-w-full object-contain"
+                              />
+                            </div>
+                          ) : (
+                            <div className="w-14 h-14 rounded-xl bg-unifap-gold/20 border border-unifap-gold/40 flex items-center justify-center shrink-0">
+                              <Trophy className="w-7 h-7 text-unifap-gold" />
+                            </div>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[10px] uppercase font-bold tracking-wider text-blue-200">
+                              Prêmio Sorteado
+                            </div>
+                            <div className="text-lg font-black text-unifap-gold truncate">
+                              {latestWinner.prize?.name}
+                            </div>
+                            {latestWinner.prize?.sponsor?.name && (
+                              <div className="text-xs text-slate-300 mt-0.5 flex items-center gap-1">
+                                <Building2 className="w-3.5 h-3.5 text-unifap-gold" />
+                                <span>{latestWinner.prize.sponsor.name}</span>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                          {availablePrizes.length > 0 && (
+                            <Button
+                              variant="gold"
+                              size="lg"
+                              onClick={handleAdvanceToNextPrize}
+                              rightIcon={<ArrowRight className="w-4 h-4" />}
+                              className="font-black shadow-lg shadow-amber-500/25"
+                            >
+                              Próximo Prêmio
+                            </Button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openCancelDrawModal({
+                                drawId: latestWinner.drawId,
+                                drawnNumber: latestWinner.drawnNumber,
+                                prizeName: latestWinner.prize?.name || "Prêmio",
+                              })
+                            }
+                            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 text-rose-200 border border-rose-400/30 text-xs font-bold transition"
+                          >
+                            <Undo2 className="w-4 h-4" />
+                            <span>Anular / Refazer Sorteio</span>
+                          </button>
+                        </div>
+                      </motion.div>
+                    );
+                  })()
                 ) : selectedPrize ? (
                   <div className="space-y-6 w-full max-w-lg">
                     {/* Selected Prize Preview */}
@@ -1266,12 +1775,22 @@ export default function QuickDrawPage() {
                       variant="gold"
                       size="xl"
                       onClick={handleQuickDraw}
-                      disabled={remainingInRange <= 0 || isRangeTooLarge}
+                      disabled={
+                        drawMode === "PARTICIPANTS"
+                          ? registeredEligible <= 0
+                          : remainingInRange <= 0 || isRangeTooLarge
+                      }
                       leftIcon={<Play className="w-6 h-6 fill-current" />}
                       className="w-full py-5 text-lg font-black uppercase tracking-wider shadow-2xl shadow-amber-500/30"
                     >
-                      SORTEAR AGORA!
+                      {drawMode === "PARTICIPANTS" ? "SORTEAR INSCRITO AGORA!" : "SORTEAR AGORA!"}
                     </Button>
+
+                    {drawMode === "PARTICIPANTS" && registeredEligible <= 0 && (
+                      <p className="text-xs text-amber-300/90 font-medium">
+                        Aguardando inscritos via QR Code (ou adicione um participante manualmente na coluna ao lado).
+                      </p>
+                    )}
                   </div>
                 ) : (
                   <div className="space-y-4 max-w-md">
@@ -1304,7 +1823,9 @@ export default function QuickDrawPage() {
                     <strong>{selectedPrize?.sponsor?.name || latestWinner?.prize?.sponsor?.name || "UniFAP"}</strong>
                   </span>
                 </div>
-                <div className="text-[11px] text-slate-400">Sem repetição no intervalo</div>
+                <div className="text-[11px] text-slate-400">
+                  {drawMode === "PARTICIPANTS" ? "Sem repetição entre inscritos" : "Sem repetição no intervalo"}
+                </div>
               </div>
             </Card>
 
@@ -1325,7 +1846,8 @@ export default function QuickDrawPage() {
                   <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
                     {completedDraws.map((d: any) => {
                       const num = d.drawnNumber ?? d.winnerParticipant?.ticketNumber ?? 0;
-                      const digits = getDisplayDigits(num, effectiveMax);
+                      const digits = getDisplayDigits(num, Math.max(effectiveMax, maxParticipantTicket));
+                      const hasWinnerName = isParticipantDrawWinner(d.drawType, d.winnerParticipant);
                       return (
                         <div
                           key={d.id}
@@ -1344,7 +1866,9 @@ export default function QuickDrawPage() {
                             )}
                             <div className="min-w-0">
                               <div className="text-xs font-bold text-slate-900 truncate">
-                                {d.prize?.name || "Prêmio"}
+                                {hasWinnerName
+                                  ? `${d.winnerParticipant?.name || d.drawnName} • ${d.prize?.name || "Prêmio"}`
+                                  : d.prize?.name || "Prêmio"}
                               </div>
                               <div className="text-[11px] text-slate-500 truncate">
                                 {d.prize?.sponsor?.name || "UniFAP"} • {formatDateTime(d.timestamp)}
@@ -1404,6 +1928,10 @@ export default function QuickDrawPage() {
             value={newEventLogoUrl}
             onChange={(url) => setNewEventLogoUrl(url || "")}
           />
+
+          <p className="text-[11px] text-slate-500 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
+            O evento já nasce pronto para Intervalo Rápido e inscrições via QR Code.
+          </p>
 
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
             <Button
@@ -1602,6 +2130,115 @@ export default function QuickDrawPage() {
             </Button>
           </div>
         </div>
+      </Modal>
+
+      {/* Modal: Enlarged QR Code */}
+      <Modal
+        isOpen={isQrModalOpen}
+        onClose={() => setIsQrModalOpen(false)}
+        title="QR Code de Inscrição"
+        description={eventData?.name || "Escaneie com a câmera do celular para participar."}
+        maxWidth="md"
+      >
+        <div className="space-y-4 text-center">
+          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 inline-flex items-center justify-center mx-auto">
+            {qrCodeDataUrl ? (
+              <img src={qrCodeDataUrl} alt="QR Code Ampliado" className="w-72 h-72 object-contain rounded-xl bg-white p-2 shadow-sm" />
+            ) : (
+              <QrCode className="w-24 h-24 text-slate-300" />
+            )}
+          </div>
+
+          {registrationUrl && (
+            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono text-slate-600 break-all">
+              {registrationUrl}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+            <Button
+              variant="gold"
+              size="sm"
+              onClick={() => {
+                handleShowQrOnScreen();
+                setIsQrModalOpen(false);
+              }}
+              leftIcon={<QrCode className="w-4 h-4 text-slate-950" />}
+            >
+              Projetar no Telão 4K
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleCopyRegistrationUrl}
+              leftIcon={<Copy className="w-4 h-4" />}
+            >
+              Copiar Link
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleDownloadQrPng}
+              disabled={!qrCodeDataUrl}
+              leftIcon={<Download className="w-4 h-4" />}
+            >
+              Baixar PNG
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Modal: Add Manual Participant */}
+      <Modal
+        isOpen={isAddParticipantModalOpen}
+        onClose={() => !isSavingParticipant && setIsAddParticipantModalOpen(false)}
+        title="Adicionar Participante Manualmente"
+        description="Gera automaticamente um Número da Sorte único neste evento."
+        maxWidth="md"
+      >
+        <form onSubmit={handleAddManualParticipant} className="space-y-4">
+          <div>
+            <Label required>Nome Completo</Label>
+            <Input
+              placeholder="Ex: Maria da Silva"
+              value={manualParticipantForm.name}
+              onChange={(e) => setManualParticipantForm({ ...manualParticipantForm, name: e.target.value })}
+              required
+            />
+          </div>
+
+          <div>
+            <Label>Matrícula ou CPF (Opcional)</Label>
+            <Input
+              placeholder="Ex: 202600123 ou CPF"
+              value={manualParticipantForm.registration}
+              onChange={(e) => setManualParticipantForm({ ...manualParticipantForm, registration: e.target.value })}
+            />
+          </div>
+
+          <div>
+            <Label>Categoria / Curso / Setor (Opcional)</Label>
+            <Input
+              placeholder="Ex: Aluno de Graduação, Convidado..."
+              value={manualParticipantForm.category}
+              onChange={(e) => setManualParticipantForm({ ...manualParticipantForm, category: e.target.value })}
+            />
+          </div>
+
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setIsAddParticipantModalOpen(false)}
+              disabled={isSavingParticipant}
+            >
+              Cancelar
+            </Button>
+            <Button type="submit" variant="primary" isLoading={isSavingParticipant}>
+              Adicionar Inscrito
+            </Button>
+          </div>
+        </form>
       </Modal>
 
       {/* Modal: Share Winners */}

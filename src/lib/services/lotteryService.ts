@@ -231,6 +231,10 @@ export class LotteryService {
           eventId: eventId,
           isEligible: true,
           status: "ACTIVE",
+          OR: [
+            { category: null },
+            { category: { not: "Sorteio por Intervalo" } },
+          ],
         };
 
         if (!event.allowRepeatWinners) {

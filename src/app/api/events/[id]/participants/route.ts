@@ -21,6 +21,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const category = searchParams.get("category") || undefined;
     const isEligibleParam = searchParams.get("isEligible");
     const isEligible = isEligibleParam !== null ? isEligibleParam === "true" : undefined;
+    const excludeRangePlaceholders = searchParams.get("excludeRangePlaceholders") === "true";
     const page = parseInt(searchParams.get("page") || "1", 10);
     const limit = parseInt(searchParams.get("limit") || "100", 10);
 
@@ -28,6 +29,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       search,
       category,
       isEligible,
+      excludeRangePlaceholders,
       page,
       limit,
     });

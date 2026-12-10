@@ -145,10 +145,11 @@ export class ParticipantService {
     category?: string;
     isEligible?: boolean;
     isWinner?: boolean;
+    excludeRangePlaceholders?: boolean;
     page?: number;
     limit?: number;
   }) {
-    const { search, category, isEligible, isWinner, page = 1, limit = 50 } = options || {};
+    const { search, category, isEligible, isWinner, excludeRangePlaceholders, page = 1, limit = 50 } = options || {};
     const skip = (page - 1) * limit;
     const rawSearch = (search || "").trim();
     const cleanNumbersOnly = rawSearch.replace(/\D/g, "");
@@ -161,6 +162,17 @@ export class ParticipantService {
       ...(typeof isEligible === "boolean" ? { isEligible } : {}),
       ...(typeof isWinner === "boolean" ? { isWinner } : {}),
     };
+
+    const andClauses: Prisma.ParticipantWhereInput[] = [];
+
+    if (excludeRangePlaceholders) {
+      andClauses.push({
+        OR: [
+          { category: null },
+          { category: { not: "Sorteio por Intervalo" } },
+        ],
+      });
+    }
 
     if (rawSearch) {
       const orClauses: Prisma.ParticipantWhereInput[] = [
@@ -185,11 +197,36 @@ export class ParticipantService {
         });
       }
 
-      where.OR = orClauses;
+      andClauses.push({ OR: orClauses });
     }
 
-    const [total, items] = await Promise.all([
+    if (andClauses.length > 0) {
+      where.AND = andClauses;
+    }
+
+    const event = await prisma.event.findUnique({
+      where: { id: eventId },
+      select: { allowRepeatWinners: true },
+    });
+
+    const eligibleWhere: Prisma.ParticipantWhereInput = {
+      eventId,
+      isEligible: true,
+      status: "ACTIVE",
+      ...(event?.allowRepeatWinners ? {} : { isWinner: false }),
+      ...(excludeRangePlaceholders
+        ? {
+            OR: [
+              { category: null },
+              { category: { not: "Sorteio por Intervalo" } },
+            ],
+          }
+        : {}),
+    };
+
+    const [total, eligibleCount, items] = await Promise.all([
       prisma.participant.count({ where }),
+      prisma.participant.count({ where: eligibleWhere }),
       prisma.participant.findMany({
         where,
         orderBy: { ticketNumber: "asc" },
@@ -200,6 +237,7 @@ export class ParticipantService {
 
     return {
       total,
+      eligibleCount,
       page,
       totalPages: Math.ceil(total / limit),
       items,

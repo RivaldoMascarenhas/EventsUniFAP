@@ -127,4 +127,28 @@ describe("LotteryService Unit Tests", () => {
     }
     expect(picked.length).toBe(10);
   });
+
+  it("should exclude synthetic range placeholders while keeping real participants with null or regular categories", () => {
+    const mockParticipants: Array<{
+      id: string;
+      name: string;
+      category: string | null;
+      isEligible: boolean;
+      status: string;
+    }> = [
+      { id: "1", name: "Número #42", category: "Sorteio por Intervalo", isEligible: true, status: "ACTIVE" },
+      { id: "2", name: "Maria Silva", category: "Aluno de Graduação", isEligible: true, status: "ACTIVE" },
+      { id: "3", name: "João Souza", category: null, isEligible: true, status: "ACTIVE" },
+      { id: "4", name: "Ana Lima", category: "Servidor", isEligible: false, status: "ACTIVE" },
+    ];
+
+    const realEligible = mockParticipants.filter(
+      (p) =>
+        p.isEligible &&
+        p.status === "ACTIVE" &&
+        (p.category === null || p.category !== "Sorteio por Intervalo")
+    );
+
+    expect(realEligible.map((p) => p.name)).toEqual(["Maria Silva", "João Souza"]);
+  });
 });

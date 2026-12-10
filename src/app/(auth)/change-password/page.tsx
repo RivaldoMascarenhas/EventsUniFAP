@@ -64,7 +64,7 @@ export default function ChangePasswordPage() {
       await update({ mustChangePassword: false });
 
       success("Senha Definida com Sucesso!", "Sua senha pessoal foi atualizada. Bem-vindo(a)!");
-      router.push("/admin/dashboard");
+      router.push(session?.user?.role === "PRESENTER" ? "/admin/dashboard" : "/admin/quick-draw");
       router.refresh();
     } catch (err: any) {
       setErrorMsg(err.message || "Ocorreu um erro ao salvar a nova senha.");
