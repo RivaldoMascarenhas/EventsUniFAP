@@ -25,7 +25,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       body.idempotencyKey ||
       null;
 
-    const ipAddress = req.headers.get("x-forwarded-for") || "127.0.0.1";
+    const ipAddress =
+      req.headers.get("cf-connecting-ip")?.trim() ||
+      req.headers.get("x-forwarded-for")?.split(",")[0].trim() ||
+      req.headers.get("x-real-ip")?.trim() ||
+      "127.0.0.1";
     const userAgent = req.headers.get("user-agent") || undefined;
 
     const result = await LotteryService.executeDraw({

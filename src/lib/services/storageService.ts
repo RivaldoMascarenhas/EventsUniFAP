@@ -102,7 +102,7 @@ export class StorageService {
     }
 
     // 2. Fallback to Local Storage (Development)
-    const targetFolder = path.join(process.cwd(), this.uploadDir, subFolder);
+    const targetFolder = path.join(process.cwd(), this.uploadDir, cleanSubFolder);
 
     if (!fs.existsSync(targetFolder)) {
       fs.mkdirSync(targetFolder, { recursive: true });
@@ -111,7 +111,7 @@ export class StorageService {
     const filePath = path.join(targetFolder, uniqueName);
     await fs.promises.writeFile(filePath, buffer);
 
-    const publicUrl = `/uploads/${subFolder}/${uniqueName}`;
+    const publicUrl = `/uploads/${cleanSubFolder}/${uniqueName}`;
     return {
       url: publicUrl,
       fileName: uniqueName,

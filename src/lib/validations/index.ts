@@ -89,8 +89,8 @@ export const executeDrawSchema = z.object({
   eventId: z.string().uuid("ID do evento inválido"),
   prizeId: z.string().uuid("ID do prêmio inválido"),
   drawType: z.enum(["NUMBER", "NAME", "RANGE"]).default("NUMBER"),
-  minNumber: z.number().int().min(1).default(1).optional(),
-  maxNumber: z.number().int().min(1).default(100).optional(),
+  minNumber: z.number().int().min(1).max(1000000).default(1).optional(),
+  maxNumber: z.number().int().min(1).max(1000000).default(100).optional(),
   notes: z.string().optional().nullable(),
 });
 

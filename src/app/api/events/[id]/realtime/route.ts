@@ -61,7 +61,15 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
   const unsubscribe = realtimeService.subscribe(eventId, sendEvent);
 
+  const heartbeat = setInterval(() => {
+    writer.write(encoder.encode(": keep-alive\n\n")).catch(() => {
+      clearInterval(heartbeat);
+      unsubscribe();
+    });
+  }, 25000);
+
   req.signal.addEventListener("abort", () => {
+    clearInterval(heartbeat);
     unsubscribe();
     writer.close().catch(() => {});
   });
@@ -71,6 +79,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-cache, no-transform",
       Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
     },
   });
 }
@@ -85,7 +94,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const { id: eventId } = await params;
     const body = await req.json();
 
-    const { type, state, prizeId, prize, winner, soundEnabled, volume } = body;
+    const { type, state, prizeId, prize, winner, soundEnabled, volume, minNumber, maxNumber } = body;
 
     await realtimeService.publish(eventId, {
       type,
@@ -96,6 +105,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       winner,
       soundEnabled,
       volume,
+      minNumber,
+      maxNumber,
     });
 
     return NextResponse.json({ success: true, state: realtimeService.getState(eventId) });

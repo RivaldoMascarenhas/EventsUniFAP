@@ -38,6 +38,7 @@ export interface ImportPreviewResult {
   validRowsCount: number;
   invalidRowsCount: number;
   previewRows: ImportPreviewRow[];
+  validRows: ImportPreviewRow[];
   errors: ImportError[];
   suggestedMapping: ColumnMapping;
 }
@@ -237,7 +238,8 @@ export class ImportService {
       });
     });
 
-    const validRowsCount = previewRows.filter((r) => r.isValid).length;
+    const validRows = previewRows.filter((r) => r.isValid);
+    const validRowsCount = validRows.length;
     const invalidRowsCount = previewRows.length - validRowsCount;
 
     return {
@@ -246,6 +248,7 @@ export class ImportService {
       validRowsCount,
       invalidRowsCount,
       previewRows: previewRows.slice(0, 100), // Preview up to first 100 rows
+      validRows,
       errors: errors.slice(0, 50),
       suggestedMapping: mapping,
     };

@@ -36,7 +36,7 @@ export async function DELETE(
       // Body may be empty on standard DELETE
     }
 
-    const result = await LotteryService.cancelDraw(drawId, session.user.id, reason, markIneligible);
+    const result = await LotteryService.cancelDraw(drawId, session.user.id, reason, markIneligible, eventId);
 
     return NextResponse.json(result);
   } catch (error: any) {
@@ -68,7 +68,7 @@ export async function POST(
       // Body may be empty
     }
 
-    const result = await LotteryService.cancelDraw(drawId, session.user.id, reason, markIneligible);
+    const result = await LotteryService.cancelDraw(drawId, session.user.id, reason, markIneligible, eventId);
 
     return NextResponse.json(result);
   } catch (error: any) {

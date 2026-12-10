@@ -21,6 +21,7 @@ import {
   Tv,
   Trash2,
   AlertTriangle,
+  Zap,
 } from "lucide-react";
 import { formatDate, formatDateTime, padNumber } from "@/lib/utils";
 import { getSupabaseBrowserClient } from "@/lib/supabaseClient";
@@ -134,12 +135,21 @@ export default function AdminDashboardPage() {
         title="Painel Institucional"
         subtitle="Visão geral dos sorteios, eventos e participantes da UniFAP"
         actions={
-          isAdmin ? (
-            <Link href="/admin/events">
-              <Button variant="primary" leftIcon={<Plus className="w-4 h-4" />}>
-                Novo Evento
-              </Button>
-            </Link>
+          !isPresenter ? (
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Link href="/admin/quick-draw">
+                <Button variant="gold" leftIcon={<Zap className="w-4 h-4 text-slate-950" />}>
+                  Sorteio Rápido
+                </Button>
+              </Link>
+              {isAdmin && (
+                <Link href="/admin/events">
+                  <Button variant="primary" leftIcon={<Plus className="w-4 h-4" />}>
+                    Novo Evento
+                  </Button>
+                </Link>
+              )}
+            </div>
           ) : undefined
         }
       />

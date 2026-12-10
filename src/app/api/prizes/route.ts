@@ -8,6 +8,11 @@ import { AuditAction } from "@/lib/types/enums";
 
 export async function GET(req: NextRequest) {
   try {
+    const session = await getServerSession(authOptions);
+    if (!session) {
+      return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
+    }
+
     const { searchParams } = new URL(req.url);
     const eventId = searchParams.get("eventId");
 

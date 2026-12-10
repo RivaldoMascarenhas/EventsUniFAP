@@ -3,7 +3,7 @@
  * Studio-quality sound synthesis with Master Dynamics Compressor and 0ms Audio Graph Latency.
  */
 
-type SoundEvent = 'DRAW_START' | 'DRAW_TICK' | 'DRAW_SLOWDOWN' | 'DRAW_RESULT' | 'WINNER';
+type SoundEvent = 'DRAW_START' | 'DRAW_TICK' | 'DRAW_SLOWDOWN' | 'DIGIT_LOCK' | 'DRAW_RESULT' | 'WINNER';
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
@@ -60,7 +60,7 @@ class SoundEngine {
     }
   }
 
-  public play(event: SoundEvent) {
+  public play(event: SoundEvent, step: number = 0) {
     if (!this.isEnabled) return;
     const ctx = this.initContext();
     if (!ctx || !this.masterGain) return;
@@ -75,6 +75,9 @@ class SoundEngine {
           break;
         case 'DRAW_SLOWDOWN':
           this.playSlowdownTick(ctx);
+          break;
+        case 'DIGIT_LOCK':
+          this.playDigitLock(ctx, step);
           break;
         case 'DRAW_RESULT':
           this.playResultStrike(ctx);
@@ -124,6 +127,33 @@ class SoundEngine {
 
     osc.start(now);
     osc.stop(now + 0.07);
+  }
+
+  private playDigitLock(ctx: AudioContext, step: number) {
+    const now = ctx.currentTime;
+    const baseFreq = 523.25 * Math.pow(1.12246, Math.min(Math.max(0, step), 6));
+
+    const oscBody = ctx.createOscillator();
+    const gainBody = ctx.createGain();
+    oscBody.type = 'triangle';
+    oscBody.frequency.setValueAtTime(baseFreq, now);
+    gainBody.gain.setValueAtTime(0.32, now);
+    gainBody.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    oscBody.connect(gainBody);
+    gainBody.connect(this.masterGain!);
+    oscBody.start(now);
+    oscBody.stop(now + 0.16);
+
+    const oscHarmonic = ctx.createOscillator();
+    const gainHarmonic = ctx.createGain();
+    oscHarmonic.type = 'sine';
+    oscHarmonic.frequency.setValueAtTime(baseFreq * 2, now);
+    gainHarmonic.gain.setValueAtTime(0.14, now);
+    gainHarmonic.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    oscHarmonic.connect(gainHarmonic);
+    gainHarmonic.connect(this.masterGain!);
+    oscHarmonic.start(now);
+    oscHarmonic.stop(now + 0.14);
   }
 
   private playDrawStart(ctx: AudioContext) {

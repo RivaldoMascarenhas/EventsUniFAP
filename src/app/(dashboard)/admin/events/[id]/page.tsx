@@ -136,6 +136,7 @@ export default function SingleEventPage({ params }: { params: Promise<{ id: stri
   const [newPrize, setNewPrize] = useState({
     name: "",
     description: "",
+    imageUrl: "",
     sponsorId: "",
     quantity: 1,
     estimatedValue: 0,
@@ -151,11 +152,12 @@ export default function SingleEventPage({ params }: { params: Promise<{ id: stri
   const [editPrizeForm, setEditPrizeForm] = useState({
     name: "",
     description: "",
+    imageUrl: "",
     sponsorId: "",
     quantity: 1,
     estimatedValue: 0,
     order: 1,
-    status: "PENDING",
+    status: "AVAILABLE",
   });
 
   // Prizes Search & Filter State
@@ -462,8 +464,8 @@ export default function SingleEventPage({ params }: { params: Promise<{ id: stri
   };
 
   const handleCommitImport = async () => {
-    if (!importPreview || !importPreview.previewRows) return;
-    const validRows = importPreview.previewRows.filter((r: any) => r.isValid);
+    if (!importPreview || (!importPreview.validRows && !importPreview.previewRows)) return;
+    const validRows = importPreview.validRows ?? importPreview.previewRows.filter((r: any) => r.isValid);
 
     try {
       setIsImporting(true);
@@ -508,7 +510,7 @@ export default function SingleEventPage({ params }: { params: Promise<{ id: stri
 
       success("Prêmio Cadastrado!", `O prêmio "${data.name}" foi associado ao evento.`);
       setIsAddPrizeModalOpen(false);
-      setNewPrize({ name: "", description: "", sponsorId: "", quantity: 1, estimatedValue: 0, order: 1 });
+      setNewPrize({ name: "", description: "", imageUrl: "", sponsorId: "", quantity: 1, estimatedValue: 0, order: 1 });
       fetchEventData();
     } catch (err: any) {
       error("Erro", err.message);
@@ -520,11 +522,12 @@ export default function SingleEventPage({ params }: { params: Promise<{ id: stri
     setEditPrizeForm({
       name: prize.name || "",
       description: prize.description || "",
+      imageUrl: prize.imageUrl || "",
       sponsorId: prize.sponsorId || "",
       quantity: prize.quantity || 1,
       estimatedValue: prize.estimatedValue || 0,
       order: prize.order || 1,
-      status: prize.status || "PENDING",
+      status: prize.status || "AVAILABLE",
     });
     setIsEditPrizeModalOpen(true);
   };
@@ -622,7 +625,14 @@ export default function SingleEventPage({ params }: { params: Promise<{ id: stri
               </Link>
             )}
 
-            <Link href={`/presentation/${event.id}`} target="_blank">
+            <Link
+              href={
+                event.presentationToken
+                  ? `/presentation/${event.id}?token=${event.presentationToken}`
+                  : `/presentation/${event.id}`
+              }
+              target="_blank"
+            >
               <Button variant="primary" leftIcon={<Tv className="w-4 h-4" />}>
                 Telão 4K
               </Button>
@@ -1631,6 +1641,14 @@ export default function SingleEventPage({ params }: { params: Promise<{ id: stri
             </div>
           </div>
 
+          <ImageUpload
+            label="Foto / Imagem do Prêmio"
+            helperText="Aparecerá em destaque no Telão 4K"
+            folder="prizes"
+            value={newPrize.imageUrl}
+            onChange={(url) => setNewPrize({ ...newPrize, imageUrl: url || "" })}
+          />
+
           <div>
             <Label>Descrição / Especificações</Label>
             <Textarea
@@ -1713,14 +1731,20 @@ export default function SingleEventPage({ params }: { params: Promise<{ id: stri
                 value={editPrizeForm.status}
                 onChange={(e) => setEditPrizeForm({ ...editPrizeForm, status: e.target.value })}
               >
-                <option value="PENDING">Pendente</option>
-                <option value="DRAWING">Sorteando</option>
+                <option value="AVAILABLE">Disponível</option>
                 <option value="DRAWN">Sorteado</option>
-                <option value="DELIVERED">Entregue</option>
-                <option value="CANCELED">Cancelado</option>
+                <option value="CANCELLED">Cancelado</option>
               </select>
             </div>
           </div>
+
+          <ImageUpload
+            label="Foto / Imagem do Prêmio"
+            helperText="Aparecerá em destaque no Telão 4K"
+            folder="prizes"
+            value={editPrizeForm.imageUrl}
+            onChange={(url) => setEditPrizeForm({ ...editPrizeForm, imageUrl: url || "" })}
+          />
 
           <div>
             <Label>Valor Estimado (R$)</Label>

@@ -12,6 +12,7 @@ import { LoadingState } from "@/components/layout/EmptyState";
 import { useToast } from "@/components/ui/ToastProvider";
 import { soundEngine } from "@/lib/sound/soundEngine";
 import { fireInstitutionalConfetti } from "@/components/ui/ConfettiEffect";
+import { SlotNumberReel } from "@/components/ui/SlotNumberReel";
 import {
   Trophy,
   Users,
@@ -94,8 +95,8 @@ export default function OperatorDrawPage({ params }: { params: Promise<{ id: str
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
 
   // Animated rolling state for UI suspense
-  const [rollingNumber, setRollingNumber] = useState<string>("000");
-  const [rollingName, setRollingName] = useState<string>("Sorteando...");
+  const [pendingDrawResult, setPendingDrawResult] = useState<any>(null);
+  const pendingDrawResultRef = useRef<any>(null);
   const [latestWinner, setLatestWinner] = useState<any>(null);
   const [presentationTokenUrl, setPresentationTokenUrl] = useState<string>("");
 
@@ -331,10 +332,40 @@ export default function OperatorDrawPage({ params }: { params: Promise<{ id: str
     setIsConfirmModalOpen(true);
   };
 
+  const drawDigits =
+    drawType === "RANGE"
+      ? Math.max(minRange, maxRange) >= 1000
+        ? String(Math.max(minRange, maxRange)).length
+        : Math.max(minRange, maxRange) > 99
+          ? 3
+          : 2
+      : 3;
+
+  const handleStageReelComplete = () => {
+    const drawResult = pendingDrawResultRef.current;
+    pendingDrawResultRef.current = null;
+    setPendingDrawResult(null);
+    setIsDrawing(false);
+
+    if (!drawResult) return;
+    setLatestWinner(drawResult);
+
+    soundEngine.play("DRAW_RESULT");
+    setTimeout(() => {
+      soundEngine.play("WINNER");
+      fireInstitutionalConfetti();
+      success("Sorteio Concluído!", `Número Sorteado: #${drawResult.drawnNumber}`);
+    }, 120);
+
+    fetchEventData(true);
+  };
+
   const executeConfirmedDraw = async () => {
     setIsConfirmModalOpen(false);
-    setIsDrawing(true);
+    pendingDrawResultRef.current = null;
+    setPendingDrawResult(null);
     setLatestWinner(null);
+    setIsDrawing(true);
 
     // 1. Play Start Sound
     soundEngine.play("DRAW_START");
@@ -345,15 +376,14 @@ export default function OperatorDrawPage({ params }: { params: Promise<{ id: str
       state: "DRAWING",
       prizeId: selectedPrizeId,
       prize: selectedPrize,
+      minNumber: drawType === "RANGE" ? minRange : undefined,
+      maxNumber: drawType === "RANGE" ? maxRange : undefined,
     });
 
     // 3. Generate unique Idempotency Key
     const idempotencyKey = typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `draw-${Date.now()}`;
 
-    // 4. Call server-side draw endpoint with Idempotency Key and Range values
-    let drawResult: any = null;
-    let apiError: string | null = null;
-
+    // 4. Call server-side draw endpoint (server already publishes draw:result to presentation screens)
     try {
       const res = await fetch(`/api/events/${eventId}/draw`, {
         method: "POST",
@@ -372,83 +402,23 @@ export default function OperatorDrawPage({ params }: { params: Promise<{ id: str
 
       const data = await res.json();
       if (!res.ok) {
-        apiError = data.error || "Falha na execução do sorteio.";
-      } else {
-        drawResult = data;
-        // Broadcast result immediately to phone/projector screens
-        await broadcastRealtime({
-          type: "draw:result",
-          state: "RESULT",
-          winner: drawResult,
-          prize: drawResult.prize,
-        });
+        throw new Error(data.error || "Falha na execução do sorteio.");
       }
+
+      pendingDrawResultRef.current = data;
+      setPendingDrawResult(data);
     } catch (err: any) {
-      apiError = err.message || "Erro de conexão ao executar sorteio.";
-    }
-
-    if (apiError) {
+      pendingDrawResultRef.current = null;
+      setPendingDrawResult(null);
       setIsDrawing(false);
-      error("Falha no Sorteio", apiError);
-      return;
+      await broadcastRealtime({
+        type: "prize:show",
+        state: "SHOWING_PRIZE",
+        prizeId: selectedPrizeId,
+        prize: selectedPrize,
+      });
+      error("Falha no Sorteio", err.message || "Erro de conexão ao executar sorteio.");
     }
-
-    // 5. Ultra Fluid Progressive Suspense Animation (60FPS Physics Deceleration)
-    const digits = drawType === "RANGE" && maxRange <= 99 ? 2 : 3;
-    const startTime = performance.now();
-    const duration = 2000;
-    let lastTickTime = 0;
-
-    const animate = (currentTime: number) => {
-      const elapsed = currentTime - startTime;
-      const progress = Math.min(1, elapsed / duration);
-
-      // Cubic deceleration curve
-      const easeProgress = 1 - Math.pow(1 - progress, 3);
-      const currentTickInterval = 30 + easeProgress * 210;
-
-      if (currentTime - lastTickTime >= currentTickInterval) {
-        lastTickTime = currentTime;
-
-        if (progress < 0.96) {
-          const randomFakeNum =
-            drawType === "RANGE"
-              ? Math.floor(Math.random() * (maxRange - minRange + 1)) + minRange
-              : Math.floor(Math.random() * 900) + 100;
-
-          setRollingNumber(padNumber(randomFakeNum, digits));
-          setRollingName(drawResult?.winner?.name || "Sorteando...");
-
-          if (easeProgress > 0.65) {
-            soundEngine.play("DRAW_SLOWDOWN");
-          } else {
-            soundEngine.play("DRAW_TICK");
-          }
-        }
-      }
-
-      if (progress < 1) {
-        requestAnimationFrame(animate);
-      } else {
-        // 6. Reveal Final Winner
-        setRollingNumber(padNumber(drawResult.drawnNumber, digits));
-        setRollingName(drawResult.drawnName);
-        setLatestWinner(drawResult);
-        setIsDrawing(false);
-
-        // 7. Climax Audio & Visual Fanfare
-        soundEngine.play("DRAW_RESULT");
-        setTimeout(() => {
-          soundEngine.play("WINNER");
-          fireInstitutionalConfetti();
-          success("Sorteio Concluído!", `Número Sorteado: #${drawResult.drawnNumber}`);
-        }, 120);
-
-        fetchEventData(true);
-      }
-    };
-
-    requestAnimationFrame(animate);
   };
 
   if (isLoading) return <LoadingState message="Carregando painel de sorteio..." />;
@@ -785,21 +755,20 @@ export default function OperatorDrawPage({ params }: { params: Promise<{ id: str
             {/* Center Slot Rolling Animation */}
             <div className="p-8 my-auto text-center relative z-10">
               {isDrawing ? (
-                <motion.div
-                  initial={{ scale: 0.9 }}
-                  animate={{ scale: [0.95, 1.05, 0.95] }}
-                  transition={{ repeat: Infinity, duration: 0.3 }}
-                  className="space-y-2"
-                >
-                  <div className="text-6xl sm:text-8xl font-black font-mono tracking-wider text-unifap-goldLight drop-shadow-2xl">
-                    {rollingNumber}
-                  </div>
-                  <div className="text-sm font-semibold text-blue-200 animate-pulse">
+                <div className="space-y-4 flex flex-col items-center">
+                  <SlotNumberReel
+                    digits={drawDigits}
+                    targetNumber={pendingDrawResult ? Number(pendingDrawResult.drawnNumber) : null}
+                    durationMs={3200}
+                    size="stage"
+                    onComplete={handleStageReelComplete}
+                  />
+                  <div className="text-sm font-semibold text-blue-200">
                     {drawType === "RANGE"
                       ? `Sorteando número no intervalo ${minRange} a ${maxRange}...`
-                      : "Executando seleção no servidor..."}
+                      : "Sorteando participante..."}
                   </div>
-                </motion.div>
+                </div>
               ) : latestWinner ? (
                 <motion.div
                   initial={{ opacity: 0, scale: 0.8 }}

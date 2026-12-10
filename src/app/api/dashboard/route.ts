@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
       prisma.event.count({ where: { status: "SCHEDULED" } }),
       prisma.event.count({ where: { status: "FINISHED" } }),
       prisma.participant.count(),
-      prisma.draw.count(),
+      prisma.draw.count({ where: { status: "COMPLETED" } }),
       prisma.winner.count(),
       prisma.event.findMany({
         orderBy: { createdAt: "desc" },
@@ -40,6 +40,7 @@ export async function GET(req: NextRequest) {
         },
       }),
       prisma.draw.findMany({
+        where: { status: "COMPLETED" },
         orderBy: { timestamp: "desc" },
         take: 6,
         include: {

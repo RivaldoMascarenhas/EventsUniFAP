@@ -18,8 +18,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     // 2. Anti-Flood Rate Limiting per IP
     const clientIp =
+      req.headers.get("cf-connecting-ip")?.trim() ||
       req.headers.get("x-forwarded-for")?.split(",")[0].trim() ||
-      req.headers.get("x-real-ip") ||
+      req.headers.get("x-real-ip")?.trim() ||
       "127.0.0.1";
 
     const { allowed } = rateLimiter.check(clientIp, 10, 60000);

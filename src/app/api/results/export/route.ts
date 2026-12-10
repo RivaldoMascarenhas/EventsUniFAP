@@ -11,8 +11,8 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
-    if (!session) {
-      return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
+    if (!session || (session.user.role !== "ADMIN" && session.user.role !== "OPERATOR")) {
+      return NextResponse.json({ error: "Acesso restrito a administradores e operadores" }, { status: 403 });
     }
 
     const { searchParams } = new URL(req.url);
@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
     const eventId = searchParams.get("eventId") || undefined;
     const search = searchParams.get("search")?.trim() || "";
 
-    const whereCondition: any = {};
+    const whereCondition: any = { status: "COMPLETED" };
     if (eventId) {
       whereCondition.eventId = eventId;
     }

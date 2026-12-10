@@ -8,6 +8,11 @@ import { AuditAction } from "@/lib/types/enums";
 
 export async function GET() {
   try {
+    const session = await getServerSession(authOptions);
+    if (!session) {
+      return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
+    }
+
     const sponsors = await prisma.sponsor.findMany({
       include: {
         _count: {

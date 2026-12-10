@@ -14,6 +14,8 @@ export interface RealtimePayload {
   soundEnabled?: boolean;
   volume?: number;
   participantCount?: number;
+  minNumber?: number;
+  maxNumber?: number;
   timestamp: number;
 }
 
@@ -291,4 +293,4 @@ const globalForRealtime = globalThis as unknown as {
 };
 
 export const realtimeService = globalForRealtime.realtimeService ?? new RealtimeService();
-if (process.env.NODE_ENV !== "production") globalForRealtime.realtimeService = realtimeService;
+globalForRealtime.realtimeService = realtimeService;

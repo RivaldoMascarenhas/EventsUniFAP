@@ -12,6 +12,73 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   try {
     const session = await getServerSession(authOptions);
     const { id } = await params;
+    const token = new URL(req.url).searchParams.get("token");
+
+    if (!session) {
+      if (!token) {
+        return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
+      }
+
+      const publicPresentationEvent = await prisma.event.findFirst({
+        where: { id, presentationToken: token },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          description: true,
+          date: true,
+          time: true,
+          location: true,
+          logoUrl: true,
+          coverUrl: true,
+          status: true,
+          primaryColor: true,
+          secondaryColor: true,
+          prizes: {
+            select: {
+              id: true,
+              name: true,
+              description: true,
+              imageUrl: true,
+              order: true,
+              status: true,
+              sponsor: {
+                select: {
+                  id: true,
+                  name: true,
+                  logoUrl: true,
+                  description: true,
+                },
+              },
+            },
+            orderBy: { order: "asc" },
+          },
+          soundConfig: true,
+          theme: true,
+          _count: {
+            select: {
+              participants: true,
+              prizes: true,
+              draws: true,
+              winners: true,
+            },
+          },
+        },
+      });
+
+      if (!publicPresentationEvent) {
+        return NextResponse.json(
+          { error: "Token de apresentação inválido ou não autorizado" },
+          { status: 401 }
+        );
+      }
+
+      return NextResponse.json(publicPresentationEvent, {
+        headers: {
+          "Cache-Control": "no-store, max-age=0",
+        },
+      });
+    }
 
     const event = await prisma.event.findUnique({
       where: { id },

@@ -9,6 +9,7 @@ export interface BrandLogoProps {
   width?: number;
   height?: number;
   className?: string;
+  imgClassName?: string;
   priority?: boolean;
 }
 
@@ -17,6 +18,7 @@ export function BrandLogo({
   width,
   height,
   className,
+  imgClassName,
   priority = false,
 }: BrandLogoProps) {
   const [hasError, setHasError] = useState(false);
@@ -84,7 +86,7 @@ export function BrandLogo({
         onError={() => {
           setHasError(true);
         }}
-        className={current.aspect}
+        className={imgClassName ?? current.aspect}
       />
     </div>
   );

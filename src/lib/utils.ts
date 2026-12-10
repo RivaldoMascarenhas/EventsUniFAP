@@ -116,10 +116,23 @@ export function getEventRegistrationStatus(event: {
   registrationOpenRule?: string | null;
   registrationCustomOpensAt?: Date | string | null;
 }): EventRegistrationStatus {
-  if (event.status === "COMPLETED" || event.status === "CANCELLED") {
+  if (
+    event.status === "FINISHED" ||
+    event.status === "ARCHIVED" ||
+    event.status === "COMPLETED" ||
+    event.status === "CANCELLED"
+  ) {
     return {
       isOpen: false,
       reason: "As inscrições para este evento foram encerradas.",
+      rule: event.registrationOpenRule || "IMMEDIATE",
+    };
+  }
+
+  if (event.status === "DRAFT") {
+    return {
+      isOpen: false,
+      reason: "Este evento ainda está em preparação e não aceita inscrições.",
       rule: event.registrationOpenRule || "IMMEDIATE",
     };
   }

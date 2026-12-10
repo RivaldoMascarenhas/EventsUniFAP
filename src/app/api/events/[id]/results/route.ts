@@ -16,7 +16,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const { id: eventId } = await params;
 
     const draws = await prisma.draw.findMany({
-      where: { eventId },
+      where: { eventId, status: "COMPLETED" },
       include: {
         prize: {
           include: { sponsor: true },

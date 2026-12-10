@@ -65,6 +65,27 @@ describe("LotteryService Unit Tests", () => {
     expect(availablePool.includes(9)).toBe(false);
   });
 
+  it("should exclude both completed draws and ineligible numbers from range pool", () => {
+    const min = 1;
+    const max = 8;
+    const completedDraws = [2, 5];
+    const ineligibleTickets = [4, 7];
+    const blockedSet = new Set([...completedDraws, ...ineligibleTickets]);
+
+    const availablePool: number[] = [];
+    for (let i = min; i <= max; i++) {
+      if (!blockedSet.has(i)) {
+        availablePool.push(i);
+      }
+    }
+
+    expect(availablePool).toEqual([1, 3, 6, 8]);
+    expect(availablePool.includes(2)).toBe(false);
+    expect(availablePool.includes(4)).toBe(false);
+    expect(availablePool.includes(5)).toBe(false);
+    expect(availablePool.includes(7)).toBe(false);
+  });
+
   it("should include past winners when allowRepeatWinners is true", () => {
     const mockParticipants = [
       { id: "1", name: "Alice", ticketNumber: 101, isEligible: true, isWinner: true, status: "ACTIVE" },

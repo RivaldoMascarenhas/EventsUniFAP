@@ -2,13 +2,13 @@ services:
   postgres:
     image: postgres:16-alpine
     container_name: unifap_sorteios_db
-    restart: always
+    restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgrespassword2026
       POSTGRES_DB: unifap_sorteios
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5440}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -22,20 +22,36 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: unifap_sorteios_app
-    restart: always
+    restart: unless-stopped
+    env_file:
+      - .env
     ports:
-      - "3000:3000"
+      - "${APP_PORT:-3001}:3000"
+    volumes:
+      - ./public/uploads:/app/public/uploads
     environment:
       - DATABASE_URL=postgresql://postgres:postgrespassword2026@postgres:5432/unifap_sorteios?schema=public
-      - AUTH_SECRET=unifap-sorteios-super-secret-key-change-in-production-2026
-      - NEXTAUTH_SECRET=unifap-sorteios-super-secret-key-change-in-production-2026
-      - NEXTAUTH_URL=http://localhost:3000
-      - NEXT_PUBLIC_APP_URL=http://localhost:3000
+      - DIRECT_URL=postgresql://postgres:postgrespassword2026@postgres:5432/unifap_sorteios?schema=public
+      - NODE_ENV=production
+      - PORT=3000
+      - HOSTNAME=0.0.0.0
       - STORAGE_PROVIDER=local
       - UPLOAD_DIR=./public/uploads
     depends_on:
       postgres:
         condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/login',{redirect:'manual'}).then(r=>process.exit(r.status===200?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 25s
 
 volumes:
   pgdata:

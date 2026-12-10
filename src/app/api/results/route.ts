@@ -14,6 +14,7 @@ export async function GET(req: NextRequest) {
     }
 
     const draws = await prisma.draw.findMany({
+      where: { status: "COMPLETED" },
       include: {
         event: { select: { id: true, name: true, slug: true } },
         prize: {

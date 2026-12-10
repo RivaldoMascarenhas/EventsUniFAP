@@ -1,0 +1,12 @@
+node_modules
+.next
+.git
+.gitignore
+.env
+.env.*
+docker/cloudflared.local.yml
+docker-compose.override.yml
+coverage
+*.log
+public/uploads/*
+!public/uploads/.gitkeep

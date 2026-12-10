@@ -132,11 +132,17 @@ describe("Zod Validation Schemas Tests", () => {
     };
     expect(getEventRegistrationStatus(customFutureEvent).isOpen).toBe(false);
 
-    // 4. Closed / finished event
+    // 4. Closed / finished / archived / draft events
     const finishedEvent = {
       status: "COMPLETED",
       registrationOpenRule: "IMMEDIATE",
     };
     expect(getEventRegistrationStatus(finishedEvent).isOpen).toBe(false);
+    expect(getEventRegistrationStatus({ status: "FINISHED", registrationOpenRule: "IMMEDIATE" }).isOpen).toBe(false);
+    expect(getEventRegistrationStatus({ status: "ARCHIVED", registrationOpenRule: "IMMEDIATE" }).isOpen).toBe(false);
+
+    const draftStatus = getEventRegistrationStatus({ status: "DRAFT", registrationOpenRule: "IMMEDIATE" });
+    expect(draftStatus.isOpen).toBe(false);
+    expect(draftStatus.reason).toContain("em preparação");
   });
 });

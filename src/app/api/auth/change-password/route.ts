@@ -36,8 +36,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Usuário não encontrado ou inativo." }, { status: 404 });
     }
 
-    // If voluntary change (not forced first access reset), verify current password
-    if (!user.mustChangePassword && validated.currentPassword) {
+    // If voluntary change (not forced first access reset), require and verify current password
+    if (!user.mustChangePassword) {
+      if (!validated.currentPassword) {
+        return NextResponse.json({ error: "Informe a senha atual para confirmar a alteração." }, { status: 400 });
+      }
       const isCurrentValid = await bcrypt.compare(validated.currentPassword, user.passwordHash);
       if (!isCurrentValid) {
         return NextResponse.json({ error: "A senha atual informada está incorreta." }, { status: 400 });

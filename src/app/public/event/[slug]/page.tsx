@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, use, useCallback } from "react";
+import React, { useState, useEffect, useRef, use, useCallback } from "react";
 import Image from "next/image";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -40,6 +40,7 @@ export default function PublicEventRegistrationPage({ params }: { params: Promis
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [registeredTicket, setRegisteredTicket] = useState<any>(null);
   const [countdown, setCountdown] = useState<string>("");
+  const honeypotRef = useRef<HTMLInputElement>(null);
 
   const {
     register,
@@ -124,7 +125,10 @@ export default function PublicEventRegistrationPage({ params }: { params: Promis
       const res = await fetch(`/api/events/${event.id}/public-registration`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
+        body: JSON.stringify({
+          ...data,
+          _hp_unifap: honeypotRef.current?.value || "",
+        }),
       });
 
       const resData = await res.json();
@@ -277,6 +281,7 @@ export default function PublicEventRegistrationPage({ params }: { params: Promis
               <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
                 {/* Anti-bot honeypot field (hidden from real users) */}
                 <input
+                  ref={honeypotRef}
                   type="text"
                   name="_hp_unifap"
                   tabIndex={-1}

@@ -25,6 +25,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
           orderBy: { ticketNumber: "asc" },
         },
         draws: {
+          where: { status: "COMPLETED" },
           include: {
             prize: { include: { sponsor: true } },
             winnerParticipant: true,

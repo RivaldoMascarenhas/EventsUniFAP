@@ -149,31 +149,42 @@ export class LotteryService {
         const min = Math.min(minNumber, maxNumber);
         const max = Math.max(minNumber, maxNumber);
 
-        // Find all numbers already drawn in this event
-        const previousDraws = await tx.draw.findMany({
-          where: {
-            eventId,
-            status: "COMPLETED",
-            drawnNumber: { not: null },
-          },
-          select: { drawnNumber: true },
-        });
+        if (max - min > 100000) {
+          throw new Error("O intervalo máximo permitido é de 100.000 números.");
+        }
 
-        const alreadyDrawnSet = new Set<number>(
-          previousDraws.map((d) => d.drawnNumber!).filter((n): n is number => typeof n === "number")
-        );
+        // Find all numbers already drawn or marked ineligible in this event
+        const [previousDraws, ineligibleParticipants] = await Promise.all([
+          tx.draw.findMany({
+            where: {
+              eventId,
+              status: "COMPLETED",
+              drawnNumber: { not: null },
+            },
+            select: { drawnNumber: true },
+          }),
+          tx.participant.findMany({
+            where: { eventId, isEligible: false },
+            select: { ticketNumber: true },
+          }),
+        ]);
+
+        const blockedSet = new Set<number>([
+          ...previousDraws.map((d) => d.drawnNumber!).filter((n): n is number => typeof n === "number"),
+          ...ineligibleParticipants.map((p) => p.ticketNumber),
+        ]);
 
         // Build list of remaining available numbers in [min..max]
         const availablePool: number[] = [];
         for (let i = min; i <= max; i++) {
-          if (!alreadyDrawnSet.has(i)) {
+          if (!blockedSet.has(i)) {
             availablePool.push(i);
           }
         }
 
         if (availablePool.length === 0) {
           throw new Error(
-            `Todos os números no intervalo de ${min} a ${max} (${max - min + 1} números) já foram sorteados neste evento.`
+            `Todos os números no intervalo de ${min} a ${max} (${max - min + 1} números) já foram sorteados ou bloqueados neste evento.`
           );
         }
 
@@ -194,7 +205,7 @@ export class LotteryService {
           matchedParticipant = await tx.participant.create({
             data: {
               eventId,
-              name: `Participante #${drawnNumber}`,
+              name: `Número #${drawnNumber}`,
               ticketNumber: drawnNumber,
               category: "Sorteio por Intervalo",
               isEligible: true,
@@ -206,7 +217,9 @@ export class LotteryService {
             where: { id: matchedParticipant.id },
             data: { isWinner: true },
           });
-          drawnName = matchedParticipant.name;
+          if (matchedParticipant.category !== "Sorteio por Intervalo") {
+            drawnName = matchedParticipant.name;
+          }
         }
 
         winner = matchedParticipant;
@@ -350,7 +363,7 @@ export class LotteryService {
 
     // 10. Broadcast Realtime Result to all listening Presentation screens
     try {
-      realtimeService.publish(eventId, {
+      await realtimeService.publish(eventId, {
         type: "draw:result",
         eventId,
         state: "RESULT",
@@ -373,9 +386,10 @@ export class LotteryService {
     drawId: string,
     operatorId?: string,
     reason?: string,
-    markIneligible?: boolean
+    markIneligible?: boolean,
+    eventId?: string
   ) {
-    return await prisma.$transaction(async (tx) => {
+    const cancelResult = await prisma.$transaction(async (tx) => {
       const draw = await tx.draw.findUnique({
         where: { id: drawId },
         include: { prize: true, winnerParticipant: true },
@@ -383,6 +397,10 @@ export class LotteryService {
 
       if (!draw) {
         throw new Error("Sorteio não encontrado.");
+      }
+
+      if (eventId && draw.eventId !== eventId) {
+        throw new Error("Sorteio não pertence a este evento.");
       }
 
       // 1. Mark draw as cancelled
@@ -437,20 +455,29 @@ export class LotteryService {
         },
       });
 
-      // 7. Publish realtime event to presentation screens
-      realtimeService.publish(draw.eventId, {
-        type: "draw:cancel",
-        eventId: draw.eventId,
-        state: "IDLE",
-      });
-
       return {
-        success: true,
-        prizeId: draw.prizeId,
-        prizeName: draw.prize?.name,
-        participantId: draw.winnerParticipantId,
-        participantName: draw.winnerParticipant?.name,
+        eventId: draw.eventId,
+        payload: {
+          success: true,
+          prizeId: draw.prizeId,
+          prizeName: draw.prize?.name,
+          participantId: draw.winnerParticipantId,
+          participantName: draw.winnerParticipant?.name,
+        },
       };
     });
+
+    // 7. Publish realtime event to presentation screens after transaction commits
+    try {
+      await realtimeService.publish(cancelResult.eventId, {
+        type: "draw:cancel",
+        eventId: cancelResult.eventId,
+        state: "IDLE",
+      });
+    } catch (e) {
+      console.error("[LotteryService] Realtime publish error on cancelDraw:", e);
+    }
+
+    return cancelResult.payload;
   }
 }

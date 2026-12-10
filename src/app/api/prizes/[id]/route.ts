@@ -100,11 +100,41 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
       );
     }
 
-    await prisma.$transaction([
-      prisma.winner.deleteMany({ where: { prizeId: id } }),
-      prisma.draw.deleteMany({ where: { prizeId: id } }),
-      prisma.prize.delete({ where: { id } }),
-    ]);
+    await prisma.$transaction(async (tx) => {
+      const [affectedWinners, affectedDraws] = await Promise.all([
+        tx.winner.findMany({
+          where: { prizeId: id },
+          select: { participantId: true },
+        }),
+        tx.draw.findMany({
+          where: { prizeId: id },
+          select: { winnerParticipantId: true },
+        }),
+      ]);
+
+      const affectedParticipantIds = Array.from(
+        new Set([
+          ...affectedWinners.map((w) => w.participantId),
+          ...affectedDraws.map((d) => d.winnerParticipantId),
+        ])
+      );
+
+      await tx.winner.deleteMany({ where: { prizeId: id } });
+      await tx.draw.deleteMany({ where: { prizeId: id } });
+      await tx.prize.delete({ where: { id } });
+
+      for (const participantId of affectedParticipantIds) {
+        const remainingWins = await tx.winner.count({
+          where: { participantId },
+        });
+        if (remainingWins === 0) {
+          await tx.participant.update({
+            where: { id: participantId },
+            data: { isWinner: false },
+          });
+        }
+      }
+    });
 
     await AuditService.log({
       userId: session.user.id,

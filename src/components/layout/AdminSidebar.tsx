@@ -16,6 +16,7 @@ import {
   LogOut,
   Loader2,
   ExternalLink,
+  Zap,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
@@ -27,10 +28,12 @@ interface NavItem {
   href: string;
   icon: React.ElementType;
   adminOnly?: boolean;
+  hideForPresenter?: boolean;
 }
 
 const navItems: NavItem[] = [
   { label: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
+  { label: "Sorteio Rápido", href: "/admin/quick-draw", icon: Zap, hideForPresenter: true },
   { label: "Eventos", href: "/admin/events", icon: CalendarDays },
   { label: "Patrocinadores", href: "/admin/sponsors", icon: Building2 },
   { label: "Resultados & Histórico", href: "/admin/results", icon: History },
@@ -42,6 +45,7 @@ export function AdminSidebar() {
   const pathname = usePathname();
   const { data: session } = useSession();
   const isAdmin = session?.user?.role === "ADMIN";
+  const isPresenter = session?.user?.role === "PRESENTER";
 
   const [isLoggingOut, setIsLoggingOut] = React.useState(false);
 
@@ -80,6 +84,7 @@ export function AdminSidebar() {
         </div>
         {navItems.map((item) => {
           if (item.adminOnly && !isAdmin) return null;
+          if (item.hideForPresenter && isPresenter) return null;
           const isActive = pathname === item.href || (item.href !== "/admin/dashboard" && pathname.startsWith(item.href));
           const Icon = item.icon;
 
