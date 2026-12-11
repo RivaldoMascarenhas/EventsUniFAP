@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { ImportService } from "@/lib/services/importService";
+import { NON_RANGE_PARTICIPANT_FILTER } from "@/lib/services/participantService";
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -47,12 +48,22 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     // Realtime Broadcast to Presentation Screen & Admin Dashboards
     const { prisma } = await import("@/lib/prisma");
     const { realtimeService } = await import("@/lib/services/realtimeService");
-    const totalParticipants = await prisma.participant.count({ where: { eventId } });
+    const [totalParticipants, latestParticipant] = await Promise.all([
+      prisma.participant.count({
+        where: { eventId, ...NON_RANGE_PARTICIPANT_FILTER },
+      }),
+      prisma.participant.findFirst({
+        where: { eventId, ...NON_RANGE_PARTICIPANT_FILTER },
+        orderBy: { registeredAt: "desc" },
+        select: { name: true, ticketNumber: true },
+      }),
+    ]);
 
     realtimeService.publish(eventId, {
       type: "participant:registered",
       eventId,
       participantCount: totalParticipants,
+      latestParticipant: latestParticipant ?? null,
     }).catch(() => {});
 
     realtimeService.broadcastGlobalUpdate({

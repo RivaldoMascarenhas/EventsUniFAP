@@ -106,7 +106,9 @@ export class ParticipantService {
     });
 
     if (event?.maxParticipants) {
-      const currentCount = await prisma.participant.count({ where: { eventId } });
+      const currentCount = await prisma.participant.count({
+        where: { eventId, ...NON_RANGE_PARTICIPANT_FILTER },
+      });
       if (currentCount >= event.maxParticipants) {
         throw new Error(`O limite máximo de ${event.maxParticipants} participantes para este evento foi atingido.`);
       }

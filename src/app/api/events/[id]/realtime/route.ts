@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { realtimeService, RealtimePayload } from "@/lib/services/realtimeService";
+import { NON_RANGE_PARTICIPANT_FILTER } from "@/lib/services/participantService";
 
 export const dynamic = "force-dynamic";
 
@@ -33,10 +34,23 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
   // If poll mode requested (or standard JSON fetch for state snapshot)
   if (isPoll || req.headers.get("accept")?.includes("application/json")) {
-    const state = await realtimeService.getPersistentState(eventId);
-    const participantCount = await prisma.participant.count({ where: { eventId } });
+    const [state, participantCount, latestParticipant] = await Promise.all([
+      realtimeService.getPersistentState(eventId),
+      prisma.participant.count({
+        where: { eventId, ...NON_RANGE_PARTICIPANT_FILTER },
+      }),
+      prisma.participant.findFirst({
+        where: { eventId, ...NON_RANGE_PARTICIPANT_FILTER },
+        orderBy: { registeredAt: "desc" },
+        select: { name: true, ticketNumber: true },
+      }),
+    ]);
     return NextResponse.json(
-      { ...state, participantCount },
+      {
+        ...state,
+        participantCount,
+        latestParticipant: latestParticipant ?? null,
+      },
       {
         headers: {
           "Cache-Control": "no-store, max-age=0",

@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { ExportService, WinnerExportItem, ParticipantExportItem } from "@/lib/services/exportService";
+import { NON_RANGE_PARTICIPANT_FILTER } from "@/lib/services/participantService";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       where: { id: eventId },
       include: {
         participants: {
+          where: NON_RANGE_PARTICIPANT_FILTER,
           orderBy: { ticketNumber: "asc" },
         },
         draws: {

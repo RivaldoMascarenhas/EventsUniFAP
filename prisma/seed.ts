@@ -1,6 +1,11 @@
 import { PrismaClient } from "@prisma/client";
-import { Role, EventStatus, PrizeStatus, DrawType, AuditAction } from "../src/lib/types/enums";
 import bcrypt from "bcryptjs";
+
+const Role = { ADMIN: "ADMIN", OPERATOR: "OPERATOR", PRESENTER: "PRESENTER" } as const;
+const EventStatus = { ACTIVE: "ACTIVE" } as const;
+const PrizeStatus = { AVAILABLE: "AVAILABLE", DRAWN: "DRAWN" } as const;
+const DrawType = { NUMBER: "NUMBER" } as const;
+const AuditAction = { EVENT_CREATED: "EVENT_CREATED", DRAW_COMPLETED: "DRAW_COMPLETED" } as const;
 
 const prisma = new PrismaClient();
 
@@ -8,9 +13,11 @@ async function main() {
   console.log("🌱 Iniciando o seed do UniFAP Sorteios...");
 
   // 1. Clean existing seed data safely if any
+  await prisma.idempotencyRecord.deleteMany({});
   await prisma.winner.deleteMany({});
   await prisma.draw.deleteMany({});
   await prisma.participant.deleteMany({});
+  await prisma.participantProfile.deleteMany({});
   await prisma.prize.deleteMany({});
   await prisma.soundConfig.deleteMany({});
   await prisma.eventTheme.deleteMany({});

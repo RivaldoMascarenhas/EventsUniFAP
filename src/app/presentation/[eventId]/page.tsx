@@ -363,6 +363,12 @@ function PresentationContent({ eventId }: { eventId: string }) {
         if (res.ok && isMounted && !isAnimatingRef.current) {
           const payload = await res.json();
           setIsConnected(true);
+          if (typeof payload?.participantCount === "number") {
+            setParticipantCount(payload.participantCount);
+          }
+          if (payload?.latestParticipant !== undefined) {
+            setLatestRegistrant(payload.latestParticipant);
+          }
           if (payload && payload.state) {
             handleIncomingState(payload, isFirst);
           }
