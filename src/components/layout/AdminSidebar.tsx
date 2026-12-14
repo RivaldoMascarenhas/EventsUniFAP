@@ -79,15 +79,25 @@ export function AdminSidebar({ mobile = false, onClose }: AdminSidebarProps = {}
     >
       {/* Brand Header */}
       <div className="p-4 sm:p-5 border-b border-white/10 flex flex-col gap-2 shrink-0">
-        <div className="flex items-start justify-between gap-2">
+        <div className="flex items-start justify-between gap-2 min-w-0">
           <Link
             href={isPresenter ? "/admin/dashboard" : "/admin/quick-draw"}
             onClick={() => onClose?.()}
             className="flex flex-col gap-2 group transition opacity-95 hover:opacity-100 flex-1 min-w-0"
           >
-            <div className="flex items-center justify-between gap-2">
-              <BrandLogo variant="white" width={170} height={42} priority className="h-7 w-auto" />
-              <span className="text-[10px] uppercase font-black tracking-wider px-2 py-0.5 rounded-full bg-unifap-gold text-slate-950 shadow-sm shrink-0">
+            <div className="flex items-center justify-between gap-2 w-full min-w-0">
+              <BrandLogo
+                variant="white"
+                width={158}
+                height={39}
+                priority
+                className="min-w-0 shrink justify-start"
+                imgClassName={cn(
+                  "w-auto max-w-full object-contain",
+                  mobile ? "h-7" : "h-[30px]"
+                )}
+              />
+              <span className="text-[10px] uppercase font-black tracking-wider px-2 py-0.5 rounded-full bg-unifap-gold text-slate-950 shadow-sm whitespace-nowrap shrink-0">
                 Sorteios
               </span>
             </div>
