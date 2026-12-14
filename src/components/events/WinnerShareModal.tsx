@@ -111,7 +111,7 @@ export function WinnerShareModal({
         const prize = w.prize?.name || "Prêmio";
         const sponsor = w.prize?.sponsor?.name;
 
-        text += `🎟️ *Bilhete #${num}* — ${name}\n`;
+        text += `🎫 *Bilhete #${num}* — ${name}\n`;
         text += `🎁 *Prêmio:* ${prize}\n`;
         if (sponsor) {
           text += `🤝 *Parceria:* ${sponsor}\n`;
@@ -331,7 +331,7 @@ export function WinnerShareModal({
           if (shareErr?.name === "AbortError") {
             return;
           }
-          // Fall through cleanly to clipboard + wa.me on desktop browsers that reject share
+          // Fall through cleanly to clipboard + WhatsApp URL on desktop browsers that reject share
         }
       }
 

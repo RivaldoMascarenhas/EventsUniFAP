@@ -296,12 +296,14 @@ export function isWhatsAppMobileNumber(phone?: string | null): boolean {
 }
 
 /**
- * Builds a universal wa.me link for group sharing or direct individual messaging.
+ * Builds a direct api.whatsapp.com/send link (bypasses wa.me 302 redirect that replaces UTF-8 emojis with U+FFFD).
  */
 export function buildWhatsAppUrl(message: string, phone?: string | null): string {
   const waPhone = formatWhatsAppPhone(phone);
   const encoded = encodeURIComponent(message);
-  return waPhone ? `https://wa.me/${waPhone}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
+  return waPhone
+    ? `https://api.whatsapp.com/send?phone=${waPhone}&text=${encoded}`
+    : `https://api.whatsapp.com/send?text=${encoded}`;
 }
 
 /**
@@ -318,7 +320,7 @@ export function buildWinnerWhatsAppMessage(params: {
   let msg = `🎉 *PARABÉNS, ${params.winnerName}!* 🎓\n\n`;
   msg += `Você foi *CONTEMPLADO(A)* no sorteio oficial da *UniFAP*!\n\n`;
   msg += `📍 *Evento:* ${params.eventName}\n`;
-  msg += `🎟️ *Número da Sorte:* #${padded}\n`;
+  msg += `🎫 *Número da Sorte:* #${padded}\n`;
   msg += `🎁 *Prêmio:* ${params.prizeName}\n`;
   if (params.sponsorName) {
     msg += `🤝 *Patrocínio:* ${params.sponsorName}\n`;

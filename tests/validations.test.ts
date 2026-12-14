@@ -245,7 +245,7 @@ describe("Zod Validation Schemas Tests", () => {
     expect(getEventRegistrationStatus(customSatEvent, new Date("2026-12-19T12:00:00.000Z")).isOpen).toBe(true);
   });
 
-  it("should validate Brazilian WhatsApp phone numbers and generate direct wa.me links", () => {
+  it("should validate Brazilian WhatsApp phone numbers and generate direct WhatsApp links preserving UTF-8 emojis", () => {
     expect(formatWhatsAppPhone("(88) 99871-0001")).toBe("5588998710001");
     expect(formatWhatsAppPhone("088998710001")).toBe("5588998710001");
     expect(formatWhatsAppPhone("5588998710001")).toBe("5588998710001");
@@ -272,7 +272,13 @@ describe("Zod Validation Schemas Tests", () => {
     expect(winnerMsg).toContain("#042");
     expect(winnerMsg).toContain("Caixa de Som JBL");
 
-    expect(buildWhatsAppUrl(winnerMsg, "(88) 99871-0001")).toMatch(/^https:\/\/wa\.me\/5588998710001\?text=/);
-    expect(buildWhatsAppUrl("Resultado geral")).toMatch(/^https:\/\/wa\.me\/\?text=/);
+    const directUrl = buildWhatsAppUrl(winnerMsg, "(88) 99871-0001");
+    expect(directUrl).toMatch(/^https:\/\/api\.whatsapp\.com\/send\?phone=5588998710001&text=/);
+    expect(directUrl).toContain("%F0%9F%8E%89");
+    expect(directUrl).not.toContain("EF%BF%BD");
+
+    const broadcastUrl = buildWhatsAppUrl("Resultado 🎉");
+    expect(broadcastUrl).toMatch(/^https:\/\/api\.whatsapp\.com\/send\?text=/);
+    expect(broadcastUrl).toContain("%F0%9F%8E%89");
   });
 });
