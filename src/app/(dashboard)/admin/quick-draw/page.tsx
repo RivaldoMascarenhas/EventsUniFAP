@@ -163,6 +163,8 @@ export default function QuickDrawPage() {
   const [isNewEventModalOpen, setIsNewEventModalOpen] = useState(false);
   const [newEventName, setNewEventName] = useState("");
   const [newEventLogoUrl, setNewEventLogoUrl] = useState("");
+  const [newEventMaxParticipants, setNewEventMaxParticipants] = useState("");
+  const [newEventLocation, setNewEventLocation] = useState("");
   const [newEventDate, setNewEventDate] = useState("");
   const [newEventTime, setNewEventTime] = useState("");
   const [newEventOpenRule, setNewEventOpenRule] = useState("IMMEDIATE");
@@ -693,6 +695,16 @@ export default function QuickDrawPage() {
       return;
     }
 
+    let parsedMaxParticipants: number | null = null;
+    if (newEventMaxParticipants.trim() !== "") {
+      const parsed = Number.parseInt(newEventMaxParticipants.trim(), 10);
+      if (!Number.isInteger(parsed) || parsed < 1) {
+        error("Atenção", "A capacidade máxima deve ser um número inteiro maior que zero.");
+        return;
+      }
+      parsedMaxParticipants = parsed;
+    }
+
     try {
       setIsCreatingEvent(true);
       const uniqueSuffix = Date.now().toString(36).slice(-4);
@@ -705,6 +717,8 @@ export default function QuickDrawPage() {
           slug: `${baseSlug}-${uniqueSuffix}`,
           date: newEventDate || null,
           time: newEventTime || null,
+          location: newEventLocation.trim() || null,
+          maxParticipants: parsedMaxParticipants,
           logoUrl: newEventLogoUrl || null,
           coverUrl: newEventLogoUrl || null,
           status: "ACTIVE",
@@ -722,6 +736,8 @@ export default function QuickDrawPage() {
       setIsNewEventModalOpen(false);
       setNewEventName("");
       setNewEventLogoUrl("");
+      setNewEventMaxParticipants("");
+      setNewEventLocation("");
       setNewEventDate("");
       setNewEventTime("");
       setNewEventOpenRule("IMMEDIATE");
@@ -1487,6 +1503,18 @@ export default function QuickDrawPage() {
                               </>
                             );
                           })()}
+                          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5 pt-0.5">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[10px] font-bold text-slate-700">
+                              {eventData?.maxParticipants
+                                ? `Bilhetes QR: 1 a ${eventData.maxParticipants} (${registeredTotal}/${eventData.maxParticipants})`
+                                : "Bilhetes QR: 1 a 1000 (ilimitada)"}
+                            </span>
+                            {eventData?.location && (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[10px] font-medium text-slate-600 max-w-full truncate">
+                                Local: {eventData.location}
+                              </span>
+                            )}
+                          </div>
                           {registrationUrl && (
                             <div className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-mono text-slate-600 truncate">
                               {registrationUrl}
@@ -2231,7 +2259,7 @@ export default function QuickDrawPage() {
         isOpen={isNewEventModalOpen}
         onClose={() => !isCreatingEvent && setIsNewEventModalOpen(false)}
         title="Criar Novo Sorteio Rápido"
-        description="Crie uma sala de sorteio com apenas o nome e a logo opcional para o Telão 4K."
+        description="Crie uma sala de sorteio com nome, capacidade/local opcionais e regras do QR Code."
       >
         <form onSubmit={handleCreateQuickEvent} className="space-y-4">
           <div>
@@ -2251,6 +2279,31 @@ export default function QuickDrawPage() {
             value={newEventLogoUrl}
             onChange={(url) => setNewEventLogoUrl(url || "")}
           />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <Label>Capacidade Máx. de Participantes</Label>
+              <Input
+                type="number"
+                min={1}
+                step={1}
+                placeholder="Ex: 100, 200, 500"
+                value={newEventMaxParticipants}
+                onChange={(e) => setNewEventMaxParticipants(e.target.value)}
+              />
+              <p className="text-[11px] text-slate-500 mt-1 leading-snug">
+                Os bilhetes do QR Code serão sorteados de 1 até este número (vazio = 1 a 1000).
+              </p>
+            </div>
+            <div>
+              <Label>Local / Campus (Opcional)</Label>
+              <Input
+                placeholder="Ex: Auditório Principal — Campus UniFAP"
+                value={newEventLocation}
+                onChange={(e) => setNewEventLocation(e.target.value)}
+              />
+            </div>
+          </div>
 
           <div className="p-3.5 rounded-xl bg-blue-50/60 border border-blue-200/80 space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

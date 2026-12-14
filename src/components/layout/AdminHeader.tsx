@@ -12,7 +12,7 @@ export function AdminHeader({ onOpenMenu }: AdminHeaderProps = {}) {
   const { data: session } = useSession();
 
   return (
-    <header className="h-14 sm:h-16 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-3.5 sm:px-6 lg:px-8 flex items-center justify-between gap-2 shrink-0 shadow-sm sticky top-0 lg:static z-20">
+    <header className="h-14 sm:h-16 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-3.5 sm:px-6 lg:pl-10 lg:pr-8 flex items-center justify-between gap-2 shrink-0 shadow-sm sticky top-0 lg:static z-20 lg:z-10">
       <div className="flex items-center gap-2.5 min-w-0">
         {onOpenMenu && (
           <button

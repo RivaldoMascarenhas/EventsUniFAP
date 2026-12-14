@@ -74,7 +74,7 @@ export function AdminSidebar({ mobile = false, onClose }: AdminSidebarProps = {}
         "bg-unifap-navy text-white flex-col shrink-0 border-r border-unifap-blue/40 select-none shadow-xl",
         mobile
           ? "flex w-full h-full"
-          : "hidden lg:flex w-64 h-screen sticky top-0 z-20"
+          : "hidden lg:flex w-64 h-screen sticky top-0 z-30"
       )}
     >
       {/* Brand Header */}
@@ -83,21 +83,21 @@ export function AdminSidebar({ mobile = false, onClose }: AdminSidebarProps = {}
           <Link
             href={isPresenter ? "/admin/dashboard" : "/admin/quick-draw"}
             onClick={() => onClose?.()}
-            className="flex flex-col gap-2 group transition opacity-95 hover:opacity-100 flex-1 min-w-0"
+            className={cn(
+              "flex flex-col gap-2 group transition opacity-95 hover:opacity-100 flex-1",
+              mobile && "min-w-0"
+            )}
           >
-            <div className="flex items-center justify-between gap-2 w-full min-w-0">
+            <div className={cn("flex items-center justify-between gap-2", mobile && "w-full min-w-0")}>
               <BrandLogo
                 variant="white"
-                width={158}
-                height={39}
+                width={mobile ? 158 : 170}
+                height={mobile ? 39 : 42}
                 priority
-                className="min-w-0 shrink justify-start"
-                imgClassName={cn(
-                  "w-auto max-w-full object-contain",
-                  mobile ? "h-7" : "h-[30px]"
-                )}
+                className={mobile ? "min-w-0 shrink justify-start" : "h-7 w-auto shrink-0"}
+                imgClassName={mobile ? "h-7 w-auto max-w-full object-contain" : "h-11 w-auto object-contain"}
               />
-              <span className="text-[10px] uppercase font-black tracking-wider px-2 py-0.5 rounded-full bg-unifap-gold text-slate-950 shadow-sm whitespace-nowrap shrink-0">
+              <span className="text-[10px] uppercase font-black tracking-wider px-2 py-0.5 rounded-full bg-unifap-gold text-slate-950 shadow-sm whitespace-nowrap shrink-0 relative z-30">
                 Sorteios
               </span>
             </div>
