@@ -31,6 +31,7 @@ export const viewport: Viewport = {
   themeColor: "#002B49",
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({
@@ -40,7 +41,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="pt-BR" className={inter.variable}>
-      <body className="font-sans antialiased min-h-screen bg-slate-50 text-slate-900 selection:bg-unifap-gold selection:text-unifap-navy">
+      <body className="font-sans antialiased min-h-screen overflow-x-hidden bg-slate-50 text-slate-900 selection:bg-unifap-gold selection:text-unifap-navy">
         <AuthProvider>
           <ToastProvider>
             {children}

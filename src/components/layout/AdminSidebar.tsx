@@ -18,6 +18,7 @@ import {
   ExternalLink,
   Zap,
   UserCheck,
+  X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
@@ -43,7 +44,12 @@ const navItems: NavItem[] = [
   { label: "Trilha de Auditoria", href: "/admin/audit", icon: ShieldCheck, adminOnly: true },
 ];
 
-export function AdminSidebar() {
+export interface AdminSidebarProps {
+  mobile?: boolean;
+  onClose?: () => void;
+}
+
+export function AdminSidebar({ mobile = false, onClose }: AdminSidebarProps = {}) {
   const pathname = usePathname();
   const { data: session } = useSession();
   const isAdmin = session?.user?.role === "ADMIN";
@@ -63,27 +69,48 @@ export function AdminSidebar() {
   };
 
   return (
-    <aside className="w-64 bg-unifap-navy text-white flex flex-col shrink-0 h-screen sticky top-0 border-r border-unifap-blue/40 select-none shadow-xl z-20">
+    <aside
+      className={cn(
+        "bg-unifap-navy text-white flex-col shrink-0 border-r border-unifap-blue/40 select-none shadow-xl",
+        mobile
+          ? "flex w-full h-full"
+          : "hidden lg:flex w-64 h-screen sticky top-0 z-20"
+      )}
+    >
       {/* Brand Header */}
-      <div className="p-5 border-b border-white/10 flex flex-col gap-2 shrink-0">
-        <Link
-          href={isPresenter ? "/admin/dashboard" : "/admin/quick-draw"}
-          className="flex flex-col gap-2 group transition opacity-95 hover:opacity-100"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <BrandLogo variant="white" width={170} height={42} priority className="h-7 w-auto" />
-            <span className="text-[10px] uppercase font-black tracking-wider px-2 py-0.5 rounded-full bg-unifap-gold text-slate-950 shadow-sm">
-              Sorteios
-            </span>
-          </div>
-          <div className="text-[11px] text-blue-200/80 font-medium tracking-wide text-center">
-            Painel Institucional de Gestão
-          </div>
-        </Link>
+      <div className="p-4 sm:p-5 border-b border-white/10 flex flex-col gap-2 shrink-0">
+        <div className="flex items-start justify-between gap-2">
+          <Link
+            href={isPresenter ? "/admin/dashboard" : "/admin/quick-draw"}
+            onClick={() => onClose?.()}
+            className="flex flex-col gap-2 group transition opacity-95 hover:opacity-100 flex-1 min-w-0"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <BrandLogo variant="white" width={170} height={42} priority className="h-7 w-auto" />
+              <span className="text-[10px] uppercase font-black tracking-wider px-2 py-0.5 rounded-full bg-unifap-gold text-slate-950 shadow-sm shrink-0">
+                Sorteios
+              </span>
+            </div>
+            <div className="text-[11px] text-blue-200/80 font-medium tracking-wide text-left sm:text-center">
+              Painel Institucional de Gestão
+            </div>
+          </Link>
+
+          {mobile && onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Fechar menu"
+              className="min-w-[44px] min-h-[44px] -mt-1 -mr-1 rounded-xl flex items-center justify-center text-blue-200 hover:text-white hover:bg-white/10 transition shrink-0"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Navigation Links */}
-      <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
+      <nav className="flex-1 p-3.5 sm:p-4 space-y-1 overflow-y-auto overscroll-contain">
         <div className="text-[10px] uppercase font-bold text-blue-300/60 px-3 mb-2 tracking-wider">
           Menu Principal
         </div>
@@ -97,8 +124,10 @@ export function AdminSidebar() {
             <Link
               key={item.href}
               href={item.href}
+              onClick={() => onClose?.()}
               className={cn(
-                "flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 group",
+                "flex items-center gap-3 px-3.5 rounded-xl text-sm font-medium transition-all duration-150 group",
+                mobile ? "py-3 min-h-[46px]" : "py-2.5",
                 isActive
                   ? "bg-unifap-gold text-unifap-dark font-bold shadow-md shadow-amber-500/20"
                   : "text-blue-100 hover:bg-white/10 hover:text-white"
@@ -106,7 +135,7 @@ export function AdminSidebar() {
             >
               <Icon
                 className={cn(
-                  "w-4 h-4 transition-transform group-hover:scale-110",
+                  "w-4 h-4 transition-transform group-hover:scale-110 shrink-0",
                   isActive ? "text-unifap-dark" : "text-blue-300"
                 )}
               />
@@ -117,7 +146,7 @@ export function AdminSidebar() {
       </nav>
 
       {/* User Session & Logout */}
-      <div className="p-4 border-t border-unifap-blue/40 bg-unifap-dark/50 shrink-0 mt-auto">
+      <div className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] lg:pb-4 border-t border-unifap-blue/40 bg-unifap-dark/50 shrink-0 mt-auto">
         <div className="flex items-center gap-3 mb-3 px-2">
           <div className="w-8 h-8 rounded-full bg-unifap-gold/20 border border-unifap-gold/50 flex items-center justify-center text-unifap-gold text-xs font-bold shrink-0">
             {session?.user?.name ? session.user.name.charAt(0).toUpperCase() : "U"}

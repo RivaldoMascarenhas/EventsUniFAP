@@ -21,7 +21,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             type={type}
             ref={ref}
             className={cn(
-              "flex h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-unifap-navy focus:border-unifap-navy transition disabled:cursor-not-allowed disabled:opacity-50",
+              "flex h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-base sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-unifap-navy focus:border-unifap-navy transition disabled:cursor-not-allowed disabled:opacity-50",
               leftIcon && "pl-10",
               rightIcon && "pr-10",
               error && "border-rose-500 focus:ring-rose-500 focus:border-rose-500",
@@ -61,7 +61,7 @@ export const Textarea = React.forwardRef<
     <textarea
       ref={ref}
       className={cn(
-        "flex min-h-[90px] w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-unifap-navy focus:border-unifap-navy transition disabled:cursor-not-allowed disabled:opacity-50",
+        "flex min-h-[90px] w-full rounded-xl border border-slate-300 bg-white p-3 text-base sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-unifap-navy focus:border-unifap-navy transition disabled:cursor-not-allowed disabled:opacity-50",
         error && "border-rose-500 focus:ring-rose-500 focus:border-rose-500",
         className
       )}

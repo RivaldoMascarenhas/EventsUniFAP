@@ -61,21 +61,21 @@ export function Modal({
             aria-hidden="true"
           />
 
-          {/* Centering wrapper */}
+          {/* Centering wrapper (bottom sheet on mobile, centered on sm+) */}
           <div
-            className="flex min-h-full items-center justify-center p-3.5 sm:p-6 text-center"
+            className="flex min-h-full items-end sm:items-center justify-center p-0 sm:p-6 text-center"
             onClick={(e) => {
               if (e.target === e.currentTarget) onClose();
             }}
           >
             {/* Dialog Body */}
             <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              initial={{ opacity: 0, scale: 0.96, y: 16 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              transition={{ type: "spring", duration: 0.3 }}
+              exit={{ opacity: 0, scale: 0.96, y: 16 }}
+              transition={{ type: "spring", duration: 0.28 }}
               className={cn(
-                "relative w-full bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden z-10 text-left flex flex-col max-h-[min(90vh,calc(100dvh-2.5rem))] sm:max-h-[min(90vh,calc(100dvh-3.5rem))] my-auto",
+                "relative w-full bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden z-10 text-left flex flex-col max-h-[92dvh] sm:max-h-[min(90vh,calc(100dvh-3.5rem))] sm:my-auto",
                 maxWClass,
                 className
               )}
@@ -84,15 +84,15 @@ export function Modal({
               onClick={(e) => e.stopPropagation()}
             >
               {/* Header */}
-              <div className="flex items-center justify-between p-5 sm:p-6 border-b border-slate-100 bg-slate-50/70 shrink-0">
-                <div className="pr-4">
-                  <h3 className="text-lg font-bold text-unifap-navy">{title}</h3>
+              <div className="flex items-center justify-between p-4 sm:p-6 border-b border-slate-100 bg-slate-50/70 shrink-0">
+                <div className="pr-3 min-w-0">
+                  <h3 className="text-base sm:text-lg font-bold text-unifap-navy leading-snug">{title}</h3>
                   {description && <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">{description}</p>}
                 </div>
                 <button
                   type="button"
                   onClick={onClose}
-                  className="rounded-full p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition shrink-0"
+                  className="rounded-full min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition shrink-0"
                   aria-label="Fechar"
                 >
                   <X className="w-5 h-5" />
@@ -100,7 +100,7 @@ export function Modal({
               </div>
 
               {/* Content */}
-              <div className="p-5 sm:p-6 overflow-y-auto overscroll-contain flex-1">
+              <div className="p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:p-6 overflow-y-auto overscroll-contain flex-1">
                 {children}
               </div>
             </motion.div>

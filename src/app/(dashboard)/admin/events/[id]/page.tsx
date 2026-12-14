@@ -610,10 +610,12 @@ export default function SingleEventPage({ params }: { params: Promise<{ id: stri
         title={event.name}
         subtitle={`${event.date ? `${formatDate(event.date)}${event.time ? ` às ${event.time}` : ""} • ` : ""}${event.location || "UniFAP"}`}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full xl:w-auto">
             {isAdmin && (
               <Button
                 variant="outline"
+                size="sm"
+                className="w-full sm:w-auto"
                 leftIcon={<Edit className="w-4 h-4" />}
                 onClick={handleOpenEditModal}
               >
@@ -622,8 +624,8 @@ export default function SingleEventPage({ params }: { params: Promise<{ id: stri
             )}
 
             {!isPresenter && (
-              <Link href={`/admin/quick-draw?eventId=${event.id}`}>
-                <Button variant="gold" leftIcon={<PlayCircle className="w-4 h-4" />}>
+              <Link href={`/admin/quick-draw?eventId=${event.id}`} className="w-full sm:w-auto">
+                <Button variant="gold" size="sm" className="w-full sm:w-auto" leftIcon={<PlayCircle className="w-4 h-4" />}>
                   Operar Sorteio
                 </Button>
               </Link>
@@ -636,8 +638,9 @@ export default function SingleEventPage({ params }: { params: Promise<{ id: stri
                   : `/presentation/${event.id}`
               }
               target="_blank"
+              className="w-full sm:w-auto"
             >
-              <Button variant="primary" leftIcon={<Tv className="w-4 h-4" />}>
+              <Button variant="primary" size="sm" className="w-full sm:w-auto" leftIcon={<Tv className="w-4 h-4" />}>
                 Telão 4K
               </Button>
             </Link>
@@ -645,6 +648,8 @@ export default function SingleEventPage({ params }: { params: Promise<{ id: stri
             {isAdmin && (
               <Button
                 variant="danger"
+                size="sm"
+                className="w-full sm:w-auto"
                 leftIcon={<Trash2 className="w-4 h-4" />}
                 onClick={() => setIsDeleteModalOpen(true)}
               >
@@ -1221,7 +1226,7 @@ export default function SingleEventPage({ params }: { params: Promise<{ id: stri
 
       {/* Tab: QR Code & Public Link */}
       {activeTab === "qrcode" && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center bg-white p-8 rounded-3xl border border-slate-200 shadow-sm">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8 items-center bg-white p-4 sm:p-8 rounded-3xl border border-slate-200 shadow-sm">
           <div className="space-y-4">
             <Badge variant="gold">Inscrição Instantânea</Badge>
             <h3 className="text-2xl font-extrabold text-unifap-navy tracking-tight">
@@ -1277,15 +1282,15 @@ export default function SingleEventPage({ params }: { params: Promise<{ id: stri
             </div>
           </div>
 
-          <div className="flex justify-center p-6 bg-slate-50 rounded-2xl border border-slate-200">
+          <div className="flex justify-center p-4 sm:p-6 bg-slate-50 rounded-2xl border border-slate-200">
             {qrCodeDataUrl ? (
               <img
                 src={qrCodeDataUrl}
                 alt="QR Code do Evento"
-                className="w-64 h-64 rounded-xl shadow-lg border border-white"
+                className="w-52 h-52 sm:w-64 sm:h-64 rounded-xl shadow-lg border border-white"
               />
             ) : (
-              <div className="w-64 h-64 flex items-center justify-center text-slate-400">Gerando QR Code...</div>
+              <div className="w-52 h-52 sm:w-64 sm:h-64 flex items-center justify-center text-slate-400">Gerando QR Code...</div>
             )}
           </div>
         </div>
@@ -1458,7 +1463,7 @@ export default function SingleEventPage({ params }: { params: Promise<{ id: stri
               required
             />
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <Label>Matrícula Acadêmica</Label>
               <Input
@@ -1476,7 +1481,7 @@ export default function SingleEventPage({ params }: { params: Promise<{ id: stri
               />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <Label>E-mail</Label>
               <Input
@@ -1679,7 +1684,7 @@ export default function SingleEventPage({ params }: { params: Promise<{ id: stri
             </select>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <Label>Quantidade</Label>
               <Input

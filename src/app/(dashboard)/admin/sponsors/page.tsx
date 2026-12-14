@@ -354,7 +354,7 @@ export default function SponsorsPage() {
             onChange={(url) => setFormData({ ...formData, logoUrl: url || "" })}
           />
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <Label>Website Oficial</Label>
               <Input
@@ -373,7 +373,7 @@ export default function SponsorsPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <Label>E-mail de Contato</Label>
               <Input

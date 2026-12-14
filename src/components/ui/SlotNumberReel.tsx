@@ -220,15 +220,17 @@ export function SlotNumberReel({
   const sizeClass =
     size === "hero"
       ? effectiveDigits >= 5
-        ? "text-6xl sm:text-[116px] lg:text-[148px] xl:text-[168px] 2xl:text-[192px]"
-        : "text-7xl sm:text-[136px] lg:text-[168px] xl:text-[196px] 2xl:text-[220px]"
+        ? "text-5xl sm:text-[116px] lg:text-[148px] xl:text-[168px] 2xl:text-[192px]"
+        : "text-6xl sm:text-[136px] lg:text-[168px] xl:text-[196px] 2xl:text-[220px]"
       : effectiveDigits >= 5
-        ? "text-4xl sm:text-6xl"
-        : "text-5xl sm:text-7xl";
+        ? "text-3xl sm:text-6xl"
+        : effectiveDigits >= 4
+          ? "text-4xl sm:text-7xl"
+          : "text-5xl sm:text-7xl";
 
   return (
     <div
-      className={`inline-flex items-center justify-center gap-2 sm:gap-3 font-mono font-black select-none ${sizeClass}`}
+      className={`inline-flex items-center justify-center gap-1.5 sm:gap-3 font-mono font-black select-none ${sizeClass}`}
       aria-label="Roleta numérica do sorteio"
     >
       <span className="text-unifap-gold drop-shadow-[0_4px_20px_rgba(234,160,35,0.45)] mr-0.5">

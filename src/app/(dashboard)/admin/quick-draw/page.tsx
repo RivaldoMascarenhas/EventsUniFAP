@@ -1089,10 +1089,11 @@ export default function QuickDrawPage() {
         title="Sorteio Rápido"
         subtitle="Crie eventos em segundos, sorteie por intervalo de números ou receba inscritos pelo QR Code com controle total do Telão 4K."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full xl:w-auto">
             <Button
               variant="outline"
               size="sm"
+              className="w-full sm:w-auto"
               onClick={() => setIsNewEventModalOpen(true)}
               leftIcon={<CalendarPlus className="w-4 h-4 text-unifap-navy" />}
             >
@@ -1104,6 +1105,7 @@ export default function QuickDrawPage() {
                 <Button
                   variant="gold"
                   size="sm"
+                  className="w-full sm:w-auto"
                   onClick={() => {
                     fetchSelectedEventDetails(selectedEventId, true);
                     setIsShareModalOpen(true);
@@ -1116,6 +1118,7 @@ export default function QuickDrawPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  className="w-full sm:w-auto"
                   onClick={copyPresentationUrl}
                   leftIcon={<Copy className="w-4 h-4 text-slate-600" />}
                 >
@@ -1125,8 +1128,9 @@ export default function QuickDrawPage() {
                 <Link
                   href={presentationTokenUrl || `/presentation/${selectedEventId}`}
                   target="_blank"
+                  className="w-full sm:w-auto"
                 >
-                  <Button variant="primary" size="sm" leftIcon={<Tv className="w-4 h-4" />}>
+                  <Button variant="primary" size="sm" className="w-full sm:w-auto" leftIcon={<Tv className="w-4 h-4" />}>
                     Abrir Telão 4K
                   </Button>
                 </Link>
@@ -1137,72 +1141,75 @@ export default function QuickDrawPage() {
       />
 
       {/* Event Selector & Quick Stage Controls Bar */}
-      <Card className="p-4 border border-slate-200/80 shadow-sm">
+      <Card className="p-3.5 sm:p-4 border border-slate-200/80 shadow-sm">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-2.5 flex-1 min-w-0">
             <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 shrink-0">
               Evento / Sorteio:
             </label>
-            {eventsList.length > 0 ? (
-              <select
-                value={selectedEventId}
-                onChange={(e) => setSelectedEventId(e.target.value)}
-                disabled={isDrawing}
-                className="flex-1 max-w-md h-10 rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm font-bold text-unifap-navy focus:bg-white focus:outline-none focus:ring-2 focus:ring-unifap-navy"
-              >
-                {eventsList.map((ev) => (
-                  <option key={ev.id} value={ev.id}>
-                    {ev.name}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <span className="text-xs text-slate-500">Nenhum evento cadastrado ainda.</span>
-            )}
+            <div className="flex items-center gap-2 flex-1 min-w-0">
+              {eventsList.length > 0 ? (
+                <select
+                  value={selectedEventId}
+                  onChange={(e) => setSelectedEventId(e.target.value)}
+                  disabled={isDrawing}
+                  className="flex-1 min-w-0 lg:max-w-md h-11 sm:h-10 rounded-xl border border-slate-300 bg-slate-50 px-3 text-base sm:text-sm font-bold text-unifap-navy focus:bg-white focus:outline-none focus:ring-2 focus:ring-unifap-navy"
+                >
+                  {eventsList.map((ev) => (
+                    <option key={ev.id} value={ev.id}>
+                      {ev.name}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span className="text-xs text-slate-500 flex-1">Nenhum evento cadastrado ainda.</span>
+              )}
 
-            {selectedEventId && (
-              <button
-                type="button"
-                onClick={() => fetchSelectedEventDetails(selectedEventId, true)}
-                className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-unifap-navy transition"
-                title="Atualizar dados"
-              >
-                <RefreshCw className={`w-4 h-4 ${isEventLoading ? "animate-spin" : ""}`} />
-              </button>
-            )}
+              {selectedEventId && (
+                <button
+                  type="button"
+                  onClick={() => fetchSelectedEventDetails(selectedEventId, true)}
+                  className="h-11 w-11 sm:h-10 sm:w-10 shrink-0 flex items-center justify-center rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-unifap-navy transition"
+                  title="Atualizar dados"
+                >
+                  <RefreshCw className={`w-4 h-4 ${isEventLoading ? "animate-spin" : ""}`} />
+                </button>
+              )}
+            </div>
           </div>
 
           {selectedEventId && (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto">
               <button
                 type="button"
                 onClick={toggleTelaoAudio}
-                className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition flex items-center gap-1.5 ${
+                className={`px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-1.5 ${
                   telaoSoundEnabled
                     ? "bg-amber-500/10 border-amber-500/30 text-amber-700 hover:bg-amber-500/20"
                     : "bg-rose-50 border-rose-200 text-rose-600 hover:bg-rose-100"
                 }`}
               >
-                {telaoSoundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                {telaoSoundEnabled ? <Volume2 className="w-3.5 h-3.5 shrink-0" /> : <VolumeX className="w-3.5 h-3.5 shrink-0" />}
                 <span>{telaoSoundEnabled ? "Telão: Som" : "Telão: Mudo"}</span>
               </button>
 
               <button
                 type="button"
                 onClick={toggleLocalAudio}
-                className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition flex items-center gap-1.5 ${
+                className={`px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-1.5 ${
                   localSoundEnabled
                     ? "bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100"
                     : "bg-slate-100 border-slate-200 text-slate-500 hover:bg-slate-200"
                 }`}
               >
-                {localSoundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                {localSoundEnabled ? <Volume2 className="w-3.5 h-3.5 shrink-0" /> : <VolumeX className="w-3.5 h-3.5 shrink-0" />}
                 <span>{localSoundEnabled ? "Local: Som" : "Local: Mudo"}</span>
               </button>
 
               <Button
                 variant="outline"
                 size="sm"
+                className="w-full sm:w-auto"
                 onClick={handleShowQrOnScreen}
                 leftIcon={<QrCode className="w-3.5 h-3.5 text-unifap-navy" />}
               >
@@ -1212,6 +1219,7 @@ export default function QuickDrawPage() {
               <Button
                 variant="outline"
                 size="sm"
+                className="w-full sm:w-auto"
                 onClick={() => broadcastRealtime({ type: "logo:show", state: "SHOWING_EVENT_LOGO" })}
                 leftIcon={<ImageIcon className="w-3.5 h-3.5 text-unifap-light" />}
               >
@@ -1221,6 +1229,7 @@ export default function QuickDrawPage() {
               <Button
                 variant="outline"
                 size="sm"
+                className="col-span-2 sm:col-span-1 w-full sm:w-auto"
                 onClick={() => broadcastRealtime({ type: "idle:show", state: "IDLE" })}
                 leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
               >
@@ -1230,6 +1239,39 @@ export default function QuickDrawPage() {
           )}
         </div>
       </Card>
+
+      {selectedEventId && eventData && (
+        <div className="lg:hidden grid grid-cols-4 gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-xs sticky top-[3.75rem] z-10">
+          <a
+            href="#quick-stage"
+            className="flex flex-col items-center justify-center py-2 px-1 rounded-xl bg-unifap-navy text-white text-[11px] font-bold text-center leading-tight"
+          >
+            <Play className="w-3.5 h-3.5 text-unifap-gold mb-0.5 fill-current" />
+            <span>Palco</span>
+          </a>
+          <a
+            href="#quick-mode"
+            className="flex flex-col items-center justify-center py-2 px-1 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 text-[11px] font-bold text-center leading-tight"
+          >
+            <QrCode className="w-3.5 h-3.5 text-unifap-navy mb-0.5" />
+            <span>Modo/QR</span>
+          </a>
+          <a
+            href="#quick-prizes"
+            className="flex flex-col items-center justify-center py-2 px-1 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 text-[11px] font-bold text-center leading-tight"
+          >
+            <Trophy className="w-3.5 h-3.5 text-unifap-gold mb-0.5" />
+            <span>Prêmios ({availablePrizes.length})</span>
+          </a>
+          <a
+            href="#quick-history"
+            className="flex flex-col items-center justify-center py-2 px-1 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 text-[11px] font-bold text-center leading-tight"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-amber-500 mb-0.5" />
+            <span>Lista ({completedDraws.length})</span>
+          </a>
+        </div>
+      )}
 
       {!selectedEventId ? (
         <Card className="p-12 text-center space-y-4">
@@ -1249,10 +1291,11 @@ export default function QuickDrawPage() {
       ) : isEventLoading && !eventData ? (
         <LoadingState message="Carregando prêmios e números do evento..." />
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* LEFT COLUMN (5 cols): Step 1 Range + Step 2 Prizes */}
-          <div className="lg:col-span-5 space-y-5">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
+          {/* LEFT COLUMN (5 cols): Step 1 Range + Step 2 Prizes (second on mobile so Stage is on top) */}
+          <div className="lg:col-span-5 space-y-5 order-2 lg:order-1">
             {/* Passo 1: Participantes / Modo de Sorteio */}
+            <div id="quick-mode" className="scroll-mt-20">
             <Card>
               <CardHeader className="pb-3 space-y-3">
                 <div className="flex flex-row items-center justify-between gap-2">
@@ -1323,6 +1366,7 @@ export default function QuickDrawPage() {
                         <Label className="text-[11px] font-bold uppercase text-slate-500">Do número</Label>
                         <Input
                           type="number"
+                          inputMode="numeric"
                           min={1}
                           max={1000000}
                           value={minInput}
@@ -1336,6 +1380,7 @@ export default function QuickDrawPage() {
                         <Label className="text-[11px] font-bold uppercase text-slate-500">Até o número</Label>
                         <Input
                           type="number"
+                          inputMode="numeric"
                           min={1}
                           max={1000000}
                           value={maxInput}
@@ -1398,11 +1443,11 @@ export default function QuickDrawPage() {
                   <div className="space-y-4">
                     {/* QR Code Registration Card */}
                     <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-                      <div className="flex items-start gap-3">
+                      <div className="flex flex-col sm:flex-row items-center sm:items-start text-center sm:text-left gap-3">
                         <button
                           type="button"
                           onClick={() => qrCodeDataUrl && setIsQrModalOpen(true)}
-                          className="w-24 h-24 rounded-xl bg-white border border-slate-200 p-1.5 shadow-sm hover:border-unifap-gold transition shrink-0 flex items-center justify-center"
+                          className="w-32 h-32 sm:w-24 sm:h-24 rounded-xl bg-white border border-slate-200 p-1.5 shadow-sm hover:border-unifap-gold transition shrink-0 flex items-center justify-center"
                           title="Clique para ampliar o QR Code"
                         >
                           {qrCodeDataUrl ? (
@@ -1580,8 +1625,10 @@ export default function QuickDrawPage() {
                 )}
               </CardContent>
             </Card>
+            </div>
 
             {/* Passo 2: Prêmios */}
+            <div id="quick-prizes" className="scroll-mt-20">
             <Card>
               <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2">
                 <CardTitle className="flex items-center gap-2 text-base">
@@ -1667,27 +1714,27 @@ export default function QuickDrawPage() {
                               type="button"
                               disabled={isDrawing}
                               onClick={() => openEditPrizeModal(p)}
-                              className={`p-1.5 rounded-lg transition ${
+                              className={`min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg transition ${
                                 isSelected
                                   ? "text-blue-200 hover:text-white hover:bg-white/10"
                                   : "text-slate-400 hover:text-unifap-navy hover:bg-slate-200/70"
                               }`}
                               title="Editar prêmio"
                             >
-                              <Edit2 className="w-3.5 h-3.5" />
+                              <Edit2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                             </button>
                             <button
                               type="button"
                               disabled={isDrawing}
                               onClick={() => setPrizeToDelete(p)}
-                              className={`p-1.5 rounded-lg transition ${
+                              className={`min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg transition ${
                                 isSelected
                                   ? "text-rose-300 hover:text-white hover:bg-rose-500/30"
                                   : "text-slate-400 hover:text-rose-600 hover:bg-rose-50"
                               }`}
                               title="Excluir prêmio"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Trash2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                             </button>
                           </div>
                         </div>
@@ -1701,24 +1748,26 @@ export default function QuickDrawPage() {
                 </p>
               </CardContent>
             </Card>
+            </div>
           </div>
 
-          {/* RIGHT COLUMN (7 cols): Step 3 Stage + Drawn Numbers History */}
-          <div className="lg:col-span-7 space-y-5">
+          {/* RIGHT COLUMN (7 cols): Step 3 Stage + Drawn Numbers History (first on mobile) */}
+          <div className="lg:col-span-7 space-y-5 order-1 lg:order-2">
             {/* Palco de Sorteio Direto */}
-            <Card className="bg-gradient-to-br from-unifap-darker to-unifap-navy text-white border-none shadow-2xl overflow-hidden relative min-h-[420px] flex flex-col justify-between">
+            <div id="quick-stage" className="scroll-mt-20">
+            <Card className="bg-gradient-to-br from-unifap-darker to-unifap-navy text-white border-none shadow-2xl overflow-hidden relative min-h-[340px] sm:min-h-[420px] flex flex-col justify-between">
               <div className="absolute -top-24 -right-24 w-80 h-80 bg-unifap-light/20 rounded-full blur-3xl pointer-events-none" />
               <div className="absolute -bottom-24 -left-24 w-72 h-72 bg-unifap-gold/10 rounded-full blur-3xl pointer-events-none" />
 
               {/* Stage Top Bar */}
-              <div className="px-6 py-4 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 relative z-10">
+              <div className="px-4 sm:px-6 py-3 sm:py-4 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 relative z-10">
                 <div className="flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
                   <span className="text-xs font-bold uppercase tracking-wider text-blue-200">
                     3. Palco & Sorteio Direto
                   </span>
                 </div>
-                <div className="px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-mono font-bold text-amber-300">
+                <div className="px-2.5 sm:px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] sm:text-xs font-mono font-bold text-amber-300 max-w-full truncate">
                   {drawMode === "PARTICIPANTS"
                     ? `QR Code: ${registeredTotal} inscritos • ${registeredEligible} elegíveis`
                     : `Intervalo: #${padNumber(effectiveMin, stageDigits)} até #${padNumber(effectiveMax, stageDigits)} • ${remainingInRange} livres`}
@@ -1726,7 +1775,7 @@ export default function QuickDrawPage() {
               </div>
 
               {/* Stage Body */}
-              <div className="p-6 sm:p-8 my-auto text-center relative z-10 flex flex-col items-center justify-center">
+              <div className="p-4 sm:p-8 my-auto text-center relative z-10 flex flex-col items-center justify-center">
                 {isDrawing ? (
                   <div className="space-y-5 w-full flex flex-col items-center">
                     <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-extrabold uppercase tracking-widest">
@@ -1778,7 +1827,7 @@ export default function QuickDrawPage() {
                           <span>{showParticipantDetails ? "GANHADOR CONTEMPLADO!" : "NÚMERO CONTEMPLADO!"}</span>
                         </div>
 
-                        <div className="text-7xl sm:text-8xl font-black font-mono text-white tracking-tight drop-shadow-xl leading-none">
+                        <div className="text-5xl sm:text-7xl md:text-8xl font-black font-mono text-white tracking-tight drop-shadow-xl leading-none">
                           #{padNumber(latestWinner.drawnNumber, winnerDigits)}
                         </div>
 
@@ -1895,8 +1944,8 @@ export default function QuickDrawPage() {
                           ? registeredEligible <= 0
                           : remainingInRange <= 0 || isRangeTooLarge
                       }
-                      leftIcon={<Play className="w-6 h-6 fill-current" />}
-                      className="w-full py-5 text-lg font-black uppercase tracking-wider shadow-2xl shadow-amber-500/30"
+                      leftIcon={<Play className="w-5 h-5 sm:w-6 sm:h-6 fill-current" />}
+                      className="w-full py-4 sm:py-5 text-base sm:text-lg font-black uppercase tracking-wider shadow-2xl shadow-amber-500/30"
                     >
                       {drawMode === "PARTICIPANTS" ? "SORTEAR INSCRITO AGORA!" : "SORTEAR AGORA!"}
                     </Button>
@@ -1930,10 +1979,10 @@ export default function QuickDrawPage() {
               </div>
 
               {/* Stage Footer */}
-              <div className="px-6 py-3.5 bg-black/35 border-t border-white/10 flex items-center justify-between text-xs text-slate-300 relative z-10">
-                <div className="flex items-center gap-2">
-                  <Building2 className="w-4 h-4 text-unifap-gold" />
-                  <span>
+              <div className="px-4 sm:px-6 py-3 sm:py-3.5 bg-black/35 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300 relative z-10">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Building2 className="w-4 h-4 text-unifap-gold shrink-0" />
+                  <span className="truncate">
                     Patrocinador:{" "}
                     <strong>{selectedPrize?.sponsor?.name || latestWinner?.prize?.sponsor?.name || "UniFAP"}</strong>
                   </span>
@@ -1943,8 +1992,10 @@ export default function QuickDrawPage() {
                 </div>
               </div>
             </Card>
+            </div>
 
             {/* Números Sorteados & Anulados (Histórico do Evento) */}
+            <div id="quick-history" className="scroll-mt-20">
             <Card>
               <CardHeader className="pb-3 flex flex-wrap items-center justify-between gap-2">
                 <CardTitle className="text-base flex items-center gap-2">
@@ -1996,7 +2047,7 @@ export default function QuickDrawPage() {
                         return (
                           <div
                             key={d.id}
-                            className="px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition"
+                            className="px-3.5 sm:px-5 py-3 sm:py-3.5 flex items-center justify-between gap-2.5 sm:gap-3 hover:bg-slate-50 transition"
                           >
                             <div className="flex items-center gap-3 min-w-0">
                               <span className="px-2.5 py-1 rounded-xl bg-unifap-navy text-unifap-gold font-mono font-black text-sm shrink-0">
@@ -2056,7 +2107,7 @@ export default function QuickDrawPage() {
                       return (
                         <div
                           key={d.id}
-                          className="px-5 py-3.5 flex items-center justify-between gap-3 bg-rose-50/30 hover:bg-rose-50/60 transition"
+                          className="px-3.5 sm:px-5 py-3 sm:py-3.5 flex items-center justify-between gap-2.5 sm:gap-3 bg-rose-50/30 hover:bg-rose-50/60 transition"
                         >
                           <div className="flex items-center gap-3 min-w-0">
                             <span className="px-2.5 py-1 rounded-xl bg-rose-100 text-rose-800 border border-rose-200 font-mono font-black text-sm shrink-0 line-through">
@@ -2109,6 +2160,7 @@ export default function QuickDrawPage() {
                 )}
               </CardContent>
             </Card>
+            </div>
           </div>
         </div>
       )}
@@ -2140,7 +2192,7 @@ export default function QuickDrawPage() {
           />
 
           <div className="p-3.5 rounded-xl bg-blue-50/60 border border-blue-200/80 space-y-3">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <Label>Data do Evento (Opcional)</Label>
                 <Input
