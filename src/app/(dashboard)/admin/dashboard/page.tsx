@@ -311,7 +311,7 @@ export default function AdminDashboardPage() {
                       </Link>
 
                       {!isPresenter && (
-                        <Link href={`/admin/events/${ev.id}/draw`}>
+                        <Link href={`/admin/quick-draw?eventId=${ev.id}`}>
                           <Button variant="gold" size="sm" className="px-2.5" title="Operar Sorteio">
                             <PlayCircle className="w-4 h-4" />
                           </Button>

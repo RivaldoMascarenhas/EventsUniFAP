@@ -203,14 +203,19 @@ export default function QuickDrawPage() {
         setEventsList(events);
 
         if (events.length > 0) {
+          let urlEventId: string | null = null;
           let savedId: string | null = null;
           try {
+            if (typeof window !== "undefined") {
+              urlEventId = new URLSearchParams(window.location.search).get("eventId");
+            }
             savedId = localStorage.getItem("unifap_quick_draw_event_id");
           } catch {}
 
+          const urlMatch = urlEventId ? events.find((e: any) => e.id === urlEventId) : null;
           const savedMatch = savedId ? events.find((e: any) => e.id === savedId) : null;
           const activeMatch = events.find((e: any) => e.status === "ACTIVE");
-          const chosen = savedMatch || activeMatch || events[0];
+          const chosen = urlMatch || savedMatch || activeMatch || events[0];
           setSelectedEventId(chosen.id);
         }
       }
@@ -326,6 +331,13 @@ export default function QuickDrawPage() {
 
     try {
       localStorage.setItem("unifap_quick_draw_event_id", selectedEventId);
+
+      if (typeof window !== "undefined") {
+        const currentUrlEventId = new URLSearchParams(window.location.search).get("eventId");
+        if (currentUrlEventId && currentUrlEventId !== selectedEventId) {
+          window.history.replaceState(null, "", `/admin/quick-draw?eventId=${encodeURIComponent(selectedEventId)}`);
+        }
+      }
 
       const savedMode = localStorage.getItem(`unifap_quick_mode_${selectedEventId}`);
       setDrawMode(savedMode === "PARTICIPANTS" ? "PARTICIPANTS" : "RANGE");

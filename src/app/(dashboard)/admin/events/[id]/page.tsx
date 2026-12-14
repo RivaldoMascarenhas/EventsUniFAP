@@ -608,7 +608,7 @@ export default function SingleEventPage({ params }: { params: Promise<{ id: stri
           { label: event.name },
         ]}
         title={event.name}
-        subtitle={`${formatDate(event.date)} ${event.time ? `às ${event.time}` : ""} • ${event.location || "UniFAP"}`}
+        subtitle={`${event.date ? `${formatDate(event.date)}${event.time ? ` às ${event.time}` : ""} • ` : ""}${event.location || "UniFAP"}`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {isAdmin && (
@@ -622,7 +622,7 @@ export default function SingleEventPage({ params }: { params: Promise<{ id: stri
             )}
 
             {!isPresenter && (
-              <Link href={`/admin/events/${event.id}/draw`}>
+              <Link href={`/admin/quick-draw?eventId=${event.id}`}>
                 <Button variant="gold" leftIcon={<PlayCircle className="w-4 h-4" />}>
                   Operar Sorteio
                 </Button>
