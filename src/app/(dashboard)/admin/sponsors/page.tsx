@@ -23,6 +23,7 @@ import {
   Edit2,
   ExternalLink,
   Sparkles,
+  AlertTriangle,
 } from "lucide-react";
 
 interface SponsorItem {
@@ -59,6 +60,8 @@ export default function SponsorsPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [editingSponsorId, setEditingSponsorId] = useState<string | null>(null);
+  const [sponsorToDelete, setSponsorToDelete] = useState<SponsorItem | null>(null);
+  const [isDeletingSponsor, setIsDeletingSponsor] = useState(false);
 
   const [formData, setFormData] = useState({
     name: "",
@@ -116,17 +119,20 @@ export default function SponsorsPage() {
     setIsModalOpen(true);
   };
 
-  const handleDeleteSponsor = async (id: string, name: string) => {
-    if (!confirm(`Deseja realmente excluir o patrocinador "${name}"?`)) return;
-
+  const handleConfirmDeleteSponsor = async () => {
+    if (!sponsorToDelete) return;
     try {
-      const res = await fetch(`/api/sponsors/${id}`, { method: "DELETE" });
+      setIsDeletingSponsor(true);
+      const res = await fetch(`/api/sponsors/${sponsorToDelete.id}`, { method: "DELETE" });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Erro ao excluir patrocinador");
-      success("Excluído", `Patrocinador "${name}" excluído com sucesso.`);
+      success("Excluído", `Patrocinador "${sponsorToDelete.name}" excluído com sucesso.`);
+      setSponsorToDelete(null);
       fetchSponsors();
     } catch (err: any) {
       error("Erro ao excluir", err.message);
+    } finally {
+      setIsDeletingSponsor(false);
     }
   };
 
@@ -230,16 +236,18 @@ export default function SponsorsPage() {
                   {!isPresenter && (
                     <>
                       <button
+                        type="button"
                         onClick={() => handleOpenEditModal(s)}
-                        className="p-1.5 rounded-xl bg-white/90 hover:bg-white text-slate-600 hover:text-unifap-navy border border-slate-200/80 shadow-xs transition backdrop-blur-xs"
+                        className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl bg-white/95 hover:bg-white text-slate-600 hover:text-unifap-navy border border-slate-200/80 shadow-xs transition backdrop-blur-xs"
                         title="Editar Patrocinador"
                       >
                         <Edit2 className="w-3.5 h-3.5" />
                       </button>
                       {isAdmin && (
                         <button
-                          onClick={() => handleDeleteSponsor(s.id, s.name)}
-                          className="p-1.5 rounded-xl bg-white/90 hover:bg-rose-50 text-slate-400 hover:text-rose-600 border border-slate-200/80 shadow-xs transition backdrop-blur-xs"
+                          type="button"
+                          onClick={() => setSponsorToDelete(s)}
+                          className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl bg-white/95 hover:bg-rose-50 text-slate-400 hover:text-rose-600 border border-slate-200/80 shadow-xs transition backdrop-blur-xs"
                           title="Excluir Patrocinador"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -411,6 +419,71 @@ export default function SponsorsPage() {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Modal: Delete Sponsor Confirmation */}
+      <Modal
+        isOpen={!!sponsorToDelete}
+        onClose={() => !isDeletingSponsor && setSponsorToDelete(null)}
+        title="Excluir Patrocinador"
+        description="Esta ação remove o cadastro deste apoiador institucional."
+        maxWidth="md"
+      >
+        <div className="space-y-4">
+          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex items-center gap-3.5">
+            {sponsorToDelete?.logoUrl ? (
+              <div className="w-12 h-12 rounded-xl bg-white border border-slate-200 p-1.5 flex items-center justify-center shrink-0">
+                <img
+                  src={sponsorToDelete.logoUrl}
+                  alt={sponsorToDelete.name}
+                  className="max-w-full max-h-full object-contain"
+                />
+              </div>
+            ) : (
+              <div className="w-12 h-12 rounded-xl bg-unifap-navy text-white flex items-center justify-center font-black text-sm shrink-0">
+                {getInitials(sponsorToDelete?.name || "")}
+              </div>
+            )}
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-bold text-slate-900 truncate">{sponsorToDelete?.name}</div>
+              <div className="text-xs text-slate-500 mt-0.5">
+                {sponsorToDelete?._count?.prizes
+                  ? `${sponsorToDelete._count.prizes} prêmio(s) vinculado(s)`
+                  : "Nenhum prêmio vinculado"}
+              </div>
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs flex items-start gap-2.5 leading-relaxed">
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+            <span>
+              Tem certeza que deseja excluir o patrocinador <strong>{sponsorToDelete?.name}</strong>?
+              {(sponsorToDelete?._count?.prizes || 0) > 0
+                ? " Os prêmios associados permanecerão nos eventos como institucionais (UniFAP)."
+                : " Esta ação não poderá ser desfeita."}
+            </span>
+          </div>
+
+          <div className="flex items-center justify-end gap-3 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setSponsorToDelete(null)}
+              disabled={isDeletingSponsor}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              isLoading={isDeletingSponsor}
+              onClick={handleConfirmDeleteSponsor}
+              leftIcon={<Trash2 className="w-4 h-4" />}
+            >
+              Sim, Excluir Patrocinador
+            </Button>
+          </div>
+        </div>
       </Modal>
     </div>
   );
