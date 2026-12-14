@@ -909,7 +909,7 @@ export default function SingleEventPage({ params }: { params: Promise<{ id: stri
                     leftIcon={<Plus className="w-4 h-4" />}
                     onClick={() => setIsAddParticipantModalOpen(true)}
                   >
-                    + Adicionar Manual
+                    Adicionar Manual
                   </Button>
                 </div>
               )}

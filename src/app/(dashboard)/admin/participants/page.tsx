@@ -201,7 +201,7 @@ export default function ParticipantProfilesPage() {
             onClick={openCreateModal}
             leftIcon={<Plus className="w-4 h-4" />}
           >
-            + Novo Participante
+            Novo Participante
           </Button>
         }
       />

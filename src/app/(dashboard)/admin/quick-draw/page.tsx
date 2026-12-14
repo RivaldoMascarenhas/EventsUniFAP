@@ -58,6 +58,8 @@ import {
   UserPlus,
   Search,
   MessageCircle,
+  Save,
+  Printer,
 } from "lucide-react";
 
 const RANGE_PRESETS = [
@@ -1123,7 +1125,7 @@ export default function QuickDrawPage() {
               onClick={() => setIsNewEventModalOpen(true)}
               leftIcon={<CalendarPlus className="w-4 h-4 text-unifap-navy" />}
             >
-              + Novo Sorteio
+              Novo Sorteio
             </Button>
 
             {selectedEventId && (
@@ -1566,7 +1568,7 @@ export default function QuickDrawPage() {
 
                     {/* Registered Participants Live List */}
                     <div className="space-y-2.5">
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
                           <Users className="w-4 h-4 text-unifap-navy" />
                           <span>Inscritos ({registeredTotal})</span>
@@ -1580,13 +1582,58 @@ export default function QuickDrawPage() {
                             onClick={() => setIsAddParticipantModalOpen(true)}
                             leftIcon={<UserPlus className="w-3.5 h-3.5 text-unifap-navy" />}
                           >
-                            + Manual
+                            Manual
                           </Button>
+                          {selectedEventId && registeredTotal > 0 ? (
+                            <>
+                              <a
+                                href={`/api/events/${selectedEventId}/export?type=participants&format=xlsx`}
+                                download
+                                className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-emerald-700 hover:border-emerald-300 transition"
+                                title="Salvar lista de participantes (Excel)"
+                                aria-label="Salvar lista de participantes (Excel)"
+                              >
+                                <Save className="w-3.5 h-3.5" />
+                              </a>
+                              <a
+                                href={`/api/events/${selectedEventId}/export?type=participants&format=html`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-unifap-navy hover:border-unifap-navy/30 transition"
+                                title="Imprimir ou salvar PDF da lista de participantes"
+                                aria-label="Imprimir lista de participantes"
+                              >
+                                <Printer className="w-3.5 h-3.5" />
+                              </a>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                disabled
+                                className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-slate-200 bg-slate-50 text-slate-300 cursor-not-allowed"
+                                title="Nenhum participante inscrito para salvar"
+                                aria-label="Salvar lista de participantes"
+                              >
+                                <Save className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled
+                                className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-slate-200 bg-slate-50 text-slate-300 cursor-not-allowed"
+                                title="Nenhum participante inscrito para imprimir"
+                                aria-label="Imprimir lista de participantes"
+                              >
+                                <Printer className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          )}
                           <button
                             type="button"
                             onClick={() => fetchRegisteredParticipants(selectedEventId, participantSearch, false)}
-                            className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-unifap-navy transition"
+                            className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-unifap-navy transition"
                             title="Atualizar inscritos"
+                            aria-label="Atualizar inscritos"
                           >
                             <RefreshCw className={`w-3.5 h-3.5 ${isLoadingParticipants ? "animate-spin" : ""}`} />
                           </button>
