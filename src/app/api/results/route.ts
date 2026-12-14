@@ -13,8 +13,11 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
     }
 
+    const { searchParams } = new URL(req.url);
+    const includeCancelled = searchParams.get("includeCancelled") === "true";
+
     const draws = await prisma.draw.findMany({
-      where: { status: "COMPLETED" },
+      where: includeCancelled ? {} : { status: "COMPLETED" },
       include: {
         event: { select: { id: true, name: true, slug: true } },
         prize: {
@@ -28,6 +31,7 @@ export async function GET(req: NextRequest) {
             registration: true,
             category: true,
             cpf: true,
+            isEligible: true,
           },
         },
         operator: { select: { id: true, name: true } },

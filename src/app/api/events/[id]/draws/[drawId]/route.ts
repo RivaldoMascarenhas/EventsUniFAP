@@ -25,13 +25,15 @@ export async function DELETE(
     const { id: eventId, drawId } = await params;
 
     let reason: string | undefined = undefined;
-    let markIneligible: boolean = false;
+    let markIneligible: boolean = true;
 
     try {
       const rawBody = await req.json();
       const parsed = cancelDrawBodySchema.parse(rawBody);
       reason = parsed.reason;
-      markIneligible = Boolean(parsed.markIneligible);
+      if (typeof parsed.markIneligible === "boolean") {
+        markIneligible = parsed.markIneligible;
+      }
     } catch {
       // Body may be empty on standard DELETE
     }
@@ -57,13 +59,15 @@ export async function POST(
 
     const { id: eventId, drawId } = await params;
     let reason: string | undefined = undefined;
-    let markIneligible: boolean = false;
+    let markIneligible: boolean = true;
 
     try {
       const rawBody = await req.json();
       const parsed = cancelDrawBodySchema.parse(rawBody);
       reason = parsed.reason;
-      markIneligible = Boolean(parsed.markIneligible);
+      if (typeof parsed.markIneligible === "boolean") {
+        markIneligible = parsed.markIneligible;
+      }
     } catch {
       // Body may be empty
     }

@@ -14,9 +14,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     }
 
     const { id: eventId } = await params;
+    const { searchParams } = new URL(req.url);
+    const includeCancelled = searchParams.get("includeCancelled") === "true";
 
     const draws = await prisma.draw.findMany({
-      where: { eventId, status: "COMPLETED" },
+      where: includeCancelled ? { eventId } : { eventId, status: "COMPLETED" },
       include: {
         prize: {
           include: { sponsor: true },
@@ -29,6 +31,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
             registration: true,
             category: true,
             cpf: true,
+            isEligible: true,
           },
         },
         operator: {

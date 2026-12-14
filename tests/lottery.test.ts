@@ -205,4 +205,32 @@ describe("LotteryService Unit Tests", () => {
     expect(activeForAdmin.drawsToDelete).toEqual(["draw-1", "draw-2"]);
     expect(activeForAdmin.prizesToRestore).toEqual(["prize-2"]);
   });
+
+  it("should shuffle candidates preserving all elements and avoid consecutive numbers across draws", () => {
+    const original = Array.from({ length: 50 }, (_, i) => i + 1);
+    const shuffled = LotteryService.shuffleSecure(original);
+
+    expect(shuffled).toHaveLength(original.length);
+    expect([...shuffled].sort((a, b) => a - b)).toEqual(original);
+
+    // Simulate expanding 1-100 to 1-150 with previously drawn and cancelled-blocked numbers
+    const completed1To100 = new Set([12, 23, 50, 76, 80, 97]);
+    const cancelledBlocked = new Set([129, 143, 146]);
+    const expandedBlocked = new Set([...completed1To100, ...cancelledBlocked]);
+    const expandedPool = Array.from({ length: 150 }, (_, i) => i + 1).filter(
+      (n) => !expandedBlocked.has(n)
+    );
+
+    const lastDrawn = 127;
+    for (let trial = 0; trial < 200; trial++) {
+      const picked = LotteryService.pickSecureCandidate(expandedPool, (n) => n, lastDrawn);
+      expect(expandedBlocked.has(picked)).toBe(false);
+      expect(Math.abs(picked - lastDrawn)).toBeGreaterThan(1);
+    }
+
+    // Small pools (< 10 remaining) should still draw valid numbers cleanly
+    const tinyPool = [5, 6];
+    const pickedTiny = LotteryService.pickSecureCandidate(tinyPool, (n) => n, 6);
+    expect(tinyPool.includes(pickedTiny)).toBe(true);
+  });
 });

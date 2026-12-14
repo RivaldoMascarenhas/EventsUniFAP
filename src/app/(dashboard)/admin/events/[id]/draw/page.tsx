@@ -86,7 +86,7 @@ export default function OperatorDrawPage({ params }: { params: Promise<{ id: str
   // Cancel Draw State
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
-  const [cancelMarkIneligible, setCancelMarkIneligible] = useState(false);
+  const [cancelMarkIneligible, setCancelMarkIneligible] = useState(true);
   const [isCancellingDraw, setIsCancellingDraw] = useState(false);
 
   const [isLoading, setIsLoading] = useState(true);
@@ -218,7 +218,7 @@ export default function OperatorDrawPage({ params }: { params: Promise<{ id: str
       setIsCancelModalOpen(false);
       setLatestWinner(null);
       setCancelReason("");
-      setCancelMarkIneligible(false);
+      setCancelMarkIneligible(true);
 
       // Re-fetch event data silently to update prizes and draws list
       await fetchEventData(true);

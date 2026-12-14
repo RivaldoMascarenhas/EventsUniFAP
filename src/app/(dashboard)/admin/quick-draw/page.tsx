@@ -173,8 +173,12 @@ export default function QuickDrawPage() {
   // Modals: Cancel Draw
   const [cancelTarget, setCancelTarget] = useState<CancelTarget | null>(null);
   const [cancelReason, setCancelReason] = useState("");
-  const [cancelBlockNumber, setCancelBlockNumber] = useState(false);
+  const [cancelBlockNumber, setCancelBlockNumber] = useState(true);
   const [isCancellingDraw, setIsCancellingDraw] = useState(false);
+
+  // History view tab (Válidos vs Anulados) & eligibility toggle
+  const [historyTab, setHistoryTab] = useState<"COMPLETED" | "CANCELLED">("COMPLETED");
+  const [togglingParticipantId, setTogglingParticipantId] = useState<string | null>(null);
 
   // Modal: Share Winners
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
@@ -461,6 +465,11 @@ export default function QuickDrawPage() {
 
   const completedDraws = useMemo(
     () => (eventData?.draws || []).filter((d: any) => d.status === "COMPLETED"),
+    [eventData]
+  );
+
+  const cancelledDraws = useMemo(
+    () => (eventData?.draws || []).filter((d: any) => d.status === "CANCELLED"),
     [eventData]
   );
 
@@ -976,7 +985,7 @@ export default function QuickDrawPage() {
   const openCancelDrawModal = (target: CancelTarget) => {
     setCancelTarget(target);
     setCancelReason("");
-    setCancelBlockNumber(false);
+    setCancelBlockNumber(true);
   };
 
   const handleConfirmCancelDraw = async () => {
@@ -994,9 +1003,12 @@ export default function QuickDrawPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Erro ao anular sorteio.");
 
+      const numLabel = `#${padNumber(cancelTarget.drawnNumber, stageDigits)}`;
       success(
         "Sorteio Anulado!",
-        `O prêmio "${cancelTarget.prizeName}" voltou para a lista de disponíveis.`
+        cancelBlockNumber
+          ? `Número ${numLabel} bloqueado para não repetir e "${cancelTarget.prizeName}" voltou para os disponíveis.`
+          : `O prêmio "${cancelTarget.prizeName}" voltou para os disponíveis (número ${numLabel} mantido na urna).`
       );
       if (latestWinner?.drawId === cancelTarget.drawId) {
         setLatestWinner(null);
@@ -1007,6 +1019,36 @@ export default function QuickDrawPage() {
       error("Erro ao anular", err.message);
     } finally {
       setIsCancellingDraw(false);
+    }
+  };
+
+  const handleToggleCancelledEligibility = async (draw: any) => {
+    if (!selectedEventId || !draw?.winnerParticipantId) return;
+    const currentlyBlocked = draw.winnerParticipant?.isEligible === false;
+    const nextEligible = currentlyBlocked;
+    const num = draw.drawnNumber ?? draw.winnerParticipant?.ticketNumber ?? 0;
+
+    try {
+      setTogglingParticipantId(draw.winnerParticipantId);
+      const res = await fetch(`/api/events/${selectedEventId}/participants/${draw.winnerParticipantId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isEligible: nextEligible }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Erro ao atualizar status do número.");
+
+      info(
+        nextEligible ? "Número Liberado" : "Número Bloqueado",
+        nextEligible
+          ? `O número #${padNumber(num, stageDigits)} voltou para a urna e pode ser sorteado novamente.`
+          : `O número #${padNumber(num, stageDigits)} foi bloqueado e não sairá novamente neste evento.`
+      );
+      await fetchSelectedEventDetails(selectedEventId, true);
+    } catch (err: any) {
+      error("Erro ao atualizar", err.message);
+    } finally {
+      setTogglingParticipantId(null);
     }
   };
 
@@ -1868,69 +1910,164 @@ export default function QuickDrawPage() {
               </div>
             </Card>
 
-            {/* Números Sorteados (Histórico do Evento) */}
+            {/* Números Sorteados & Anulados (Histórico do Evento) */}
             <Card>
-              <CardHeader className="pb-3 flex flex-row items-center justify-between">
+              <CardHeader className="pb-3 flex flex-wrap items-center justify-between gap-2">
                 <CardTitle className="text-base flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-unifap-gold" />
-                  <span>Números Sorteados ({completedDraws.length})</span>
+                  <span>
+                    {historyTab === "COMPLETED"
+                      ? `Números Sorteados (${completedDraws.length})`
+                      : `Números Anulados (${cancelledDraws.length})`}
+                  </span>
                 </CardTitle>
+
+                <div className="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => setHistoryTab("COMPLETED")}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                      historyTab === "COMPLETED"
+                        ? "bg-white text-unifap-navy shadow-sm"
+                        : "text-slate-500 hover:text-slate-800"
+                    }`}
+                  >
+                    Válidos ({completedDraws.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHistoryTab("CANCELLED")}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                      historyTab === "CANCELLED"
+                        ? "bg-rose-600 text-white shadow-sm"
+                        : "text-slate-500 hover:text-slate-800"
+                    }`}
+                  >
+                    Anulados ({cancelledDraws.length})
+                  </button>
+                </div>
               </CardHeader>
               <CardContent className="p-0">
-                {completedDraws.length === 0 ? (
+                {historyTab === "COMPLETED" ? (
+                  completedDraws.length === 0 ? (
+                    <div className="p-6 text-center text-xs text-slate-400">
+                      Nenhum número sorteado neste evento ainda.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
+                      {completedDraws.map((d: any) => {
+                        const num = d.drawnNumber ?? d.winnerParticipant?.ticketNumber ?? 0;
+                        const digits = getDisplayDigits(num, Math.max(effectiveMax, maxParticipantTicket));
+                        const hasWinnerName = isParticipantDrawWinner(d.drawType, d.winnerParticipant);
+                        return (
+                          <div
+                            key={d.id}
+                            className="px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <span className="px-2.5 py-1 rounded-xl bg-unifap-navy text-unifap-gold font-mono font-black text-sm shrink-0">
+                                #{padNumber(num, digits)}
+                              </span>
+                              {d.prize?.imageUrl && (
+                                <img
+                                  src={d.prize.imageUrl}
+                                  alt={d.prize.name}
+                                  className="w-9 h-9 rounded-lg border border-slate-200 bg-white object-contain p-0.5 shrink-0"
+                                />
+                              )}
+                              <div className="min-w-0">
+                                <div className="text-xs font-bold text-slate-900 truncate">
+                                  {hasWinnerName
+                                    ? `${d.winnerParticipant?.name || d.drawnName} • ${d.prize?.name || "Prêmio"}`
+                                    : d.prize?.name || "Prêmio"}
+                                </div>
+                                <div className="text-[11px] text-slate-500 truncate">
+                                  {d.prize?.sponsor?.name || "UniFAP"} • {formatDateTime(d.timestamp)}
+                                </div>
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              disabled={isDrawing}
+                              onClick={() =>
+                                openCancelDrawModal({
+                                  drawId: d.id,
+                                  drawnNumber: num,
+                                  prizeName: d.prize?.name || "Prêmio",
+                                })
+                              }
+                              className="px-2.5 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold flex items-center gap-1 shrink-0 transition"
+                              title="Anular sorteio e liberar prêmio"
+                            >
+                              <Undo2 className="w-3.5 h-3.5" />
+                              <span>Anular</span>
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )
+                ) : cancelledDraws.length === 0 ? (
                   <div className="p-6 text-center text-xs text-slate-400">
-                    Nenhum número sorteado neste evento ainda.
+                    Nenhum sorteio foi anulado neste evento.
                   </div>
                 ) : (
                   <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
-                    {completedDraws.map((d: any) => {
+                    {cancelledDraws.map((d: any) => {
                       const num = d.drawnNumber ?? d.winnerParticipant?.ticketNumber ?? 0;
                       const digits = getDisplayDigits(num, Math.max(effectiveMax, maxParticipantTicket));
                       const hasWinnerName = isParticipantDrawWinner(d.drawType, d.winnerParticipant);
+                      const isBlocked = d.winnerParticipant?.isEligible === false;
                       return (
                         <div
                           key={d.id}
-                          className="px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition"
+                          className="px-5 py-3.5 flex items-center justify-between gap-3 bg-rose-50/30 hover:bg-rose-50/60 transition"
                         >
                           <div className="flex items-center gap-3 min-w-0">
-                            <span className="px-2.5 py-1 rounded-xl bg-unifap-navy text-unifap-gold font-mono font-black text-sm shrink-0">
+                            <span className="px-2.5 py-1 rounded-xl bg-rose-100 text-rose-800 border border-rose-200 font-mono font-black text-sm shrink-0 line-through">
                               #{padNumber(num, digits)}
                             </span>
-                            {d.prize?.imageUrl && (
-                              <img
-                                src={d.prize.imageUrl}
-                                alt={d.prize.name}
-                                className="w-9 h-9 rounded-lg border border-slate-200 bg-white object-contain p-0.5 shrink-0"
-                              />
-                            )}
                             <div className="min-w-0">
-                              <div className="text-xs font-bold text-slate-900 truncate">
-                                {hasWinnerName
-                                  ? `${d.winnerParticipant?.name || d.drawnName} • ${d.prize?.name || "Prêmio"}`
-                                  : d.prize?.name || "Prêmio"}
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="text-xs font-bold text-slate-900 truncate">
+                                  {hasWinnerName
+                                    ? `${d.winnerParticipant?.name || d.drawnName} • ${d.prize?.name || "Prêmio"}`
+                                    : d.prize?.name || "Prêmio"}
+                                </span>
+                                <Badge variant={isBlocked ? "danger" : "gold"} className="text-[10px]">
+                                  {isBlocked ? "Bloqueado" : "Na urna"}
+                                </Badge>
                               </div>
-                              <div className="text-[11px] text-slate-500 truncate">
-                                {d.prize?.sponsor?.name || "UniFAP"} • {formatDateTime(d.timestamp)}
+                              <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                                {d.notes || "Anulado pelo operador"} • {formatDateTime(d.timestamp)}
                               </div>
                             </div>
                           </div>
 
-                          <button
-                            type="button"
-                            disabled={isDrawing}
-                            onClick={() =>
-                              openCancelDrawModal({
-                                drawId: d.id,
-                                drawnNumber: num,
-                                prizeName: d.prize?.name || "Prêmio",
-                              })
-                            }
-                            className="px-2.5 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold flex items-center gap-1 shrink-0 transition"
-                            title="Anular sorteio e liberar prêmio"
-                          >
-                            <Undo2 className="w-3.5 h-3.5" />
-                            <span>Anular</span>
-                          </button>
+                          {d.winnerParticipantId && (
+                            <button
+                              type="button"
+                              disabled={isDrawing || togglingParticipantId === d.winnerParticipantId}
+                              onClick={() => handleToggleCancelledEligibility(d)}
+                              className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold shrink-0 transition disabled:opacity-50 ${
+                                isBlocked
+                                  ? "border-slate-200 bg-white hover:bg-slate-100 text-slate-700"
+                                  : "border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700"
+                              }`}
+                              title={
+                                isBlocked
+                                  ? "Permitir que este número volte a participar dos próximos sorteios"
+                                  : "Bloquear este número para que não saia novamente"
+                              }
+                            >
+                              {togglingParticipantId === d.winnerParticipantId
+                                ? "Salvando..."
+                                : isBlocked
+                                  ? "Liberar nº"
+                                  : "Bloquear nº"}
+                            </button>
+                          )}
                         </div>
                       );
                     })}

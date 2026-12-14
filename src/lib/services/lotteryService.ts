@@ -58,6 +58,41 @@ export class LotteryService {
   }
 
   /**
+   * Cryptographic Fisher-Yates shuffle so all candidates are uniformly mixed
+   */
+  public static shuffleSecure<T>(items: T[]): T[] {
+    const arr = [...items];
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = crypto.randomInt(0, i + 1);
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
+  /**
+   * Picks a random candidate securely while avoiding consecutive/adjacent numbers (N±1)
+   * when enough candidates exist (>= 10), keeping uniform fairness across the urn.
+   */
+  public static pickSecureCandidate<T>(
+    candidates: T[],
+    getNumber: (item: T) => number,
+    lastDrawnNumber?: number | null
+  ): T {
+    if (candidates.length === 0) {
+      throw new Error("Intervalo inválido para sorteio");
+    }
+    let pool = candidates;
+    if (typeof lastDrawnNumber === "number" && candidates.length >= 10) {
+      const nonAdjacent = candidates.filter((c) => Math.abs(getNumber(c) - lastDrawnNumber) > 1);
+      if (nonAdjacent.length > 0) {
+        pool = nonAdjacent;
+      }
+    }
+    const shuffled = this.shuffleSecure(pool);
+    return shuffled[this.getRandomIndex(shuffled.length)];
+  }
+
+  /**
    * Executes a draw with transactional locking, duplicate protection and idempotency
    */
   public static async executeDraw(params: ExecuteDrawParams): Promise<DrawResultPayload> {
@@ -87,6 +122,9 @@ export class LotteryService {
     }
 
     const result = await prisma.$transaction(async (tx) => {
+      // Serialize concurrent draws for the same event to eliminate race duplicates
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${eventId}))`;
+
       // 1. Validate Event
       const event = await tx.event.findUnique({
         where: { id: eventId },
@@ -101,6 +139,13 @@ export class LotteryService {
       if (!event) {
         throw new Error("Evento não encontrado.");
       }
+
+      const lastDraw = await tx.draw.findFirst({
+        where: { eventId, drawnNumber: { not: null } },
+        orderBy: { timestamp: "desc" },
+        select: { drawnNumber: true },
+      });
+      const lastDrawnNumber = lastDraw?.drawnNumber ?? null;
 
       // 2. Validate and Atomically Lock Prize (Optimistic Lock against double draw)
       const lockResult = await tx.prize.updateMany({
@@ -154,8 +199,8 @@ export class LotteryService {
           throw new Error("O intervalo máximo permitido é de 100.000 números.");
         }
 
-        // Find all numbers already drawn or marked ineligible in this event
-        const [previousDraws, ineligibleParticipants] = await Promise.all([
+        // Find all numbers already drawn, actively won, or marked ineligible in this event
+        const [previousDraws, activeWinners, blockedParticipants] = await Promise.all([
           tx.draw.findMany({
             where: {
               eventId,
@@ -164,15 +209,26 @@ export class LotteryService {
             },
             select: { drawnNumber: true },
           }),
+          tx.winner.findMany({
+            where: { eventId },
+            select: { participant: { select: { ticketNumber: true } } },
+          }),
           tx.participant.findMany({
-            where: { eventId, isEligible: false },
+            where: {
+              eventId,
+              OR: [
+                { isEligible: false },
+                ...(!event.allowRepeatWinners ? [{ isWinner: true }] : []),
+              ],
+            },
             select: { ticketNumber: true },
           }),
         ]);
 
         const blockedSet = new Set<number>([
           ...previousDraws.map((d) => d.drawnNumber!).filter((n): n is number => typeof n === "number"),
-          ...ineligibleParticipants.map((p) => p.ticketNumber),
+          ...activeWinners.map((w) => w.participant.ticketNumber),
+          ...blockedParticipants.map((p) => p.ticketNumber),
         ]);
 
         // Build list of remaining available numbers in [min..max]
@@ -189,9 +245,8 @@ export class LotteryService {
           );
         }
 
-        // Cryptographically pick winner from available pool
-        const winningIndex = this.getRandomIndex(availablePool.length);
-        drawnNumber = availablePool[winningIndex];
+        // Cryptographically shuffle & pick winner from available pool avoiding immediate neighbor repeats
+        drawnNumber = this.pickSecureCandidate(availablePool, (n) => n, lastDrawnNumber);
         drawnName = `Número da Sorte #${drawnNumber}`;
 
         // Look for participant or create record for tracking
@@ -254,8 +309,7 @@ export class LotteryService {
           );
         }
 
-        const winningIndex = this.getRandomIndex(eligibleCandidates.length);
-        winner = eligibleCandidates[winningIndex];
+        winner = this.pickSecureCandidate(eligibleCandidates, (c) => c.ticketNumber, lastDrawnNumber);
         drawnNumber = winner.ticketNumber;
         drawnName = winner.name;
 
@@ -388,7 +442,7 @@ export class LotteryService {
     drawId: string,
     operatorId?: string,
     reason?: string,
-    markIneligible?: boolean,
+    markIneligible: boolean = true,
     eventId?: string
   ) {
     const cancelResult = await prisma.$transaction(async (tx) => {
@@ -451,6 +505,9 @@ export class LotteryService {
             prizeName: draw.prize?.name,
             participantId: draw.winnerParticipantId,
             participantName: draw.winnerParticipant?.name,
+            drawnNumber: draw.drawnNumber,
+            drawnName: draw.drawnName,
+            drawType: draw.drawType,
             reason,
             markIneligible: Boolean(markIneligible),
           }),
@@ -465,6 +522,8 @@ export class LotteryService {
           prizeName: draw.prize?.name,
           participantId: draw.winnerParticipantId,
           participantName: draw.winnerParticipant?.name,
+          drawnNumber: draw.drawnNumber,
+          markedIneligible: Boolean(markIneligible),
         },
       };
     });

@@ -28,6 +28,7 @@ export default function ResultsHistoryPage() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedEventId, setSelectedEventId] = useState<string>("ALL");
+  const [statusFilter, setStatusFilter] = useState<"COMPLETED" | "CANCELLED" | "ALL">("COMPLETED");
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
 
   const fetchResults = async (silent = false) => {
@@ -35,7 +36,7 @@ export default function ResultsHistoryPage() {
       if (!silent) setIsLoading(true);
       else setIsRefreshing(true);
 
-      const res = await fetch("/api/results", { cache: "no-store" });
+      const res = await fetch("/api/results?includeCancelled=true", { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
         setDraws(data);
@@ -90,6 +91,9 @@ export default function ResultsHistoryPage() {
   // Client-side filtering
   const filteredDraws = useMemo(() => {
     return draws.filter((d) => {
+      if (statusFilter === "COMPLETED" && d.status === "CANCELLED") return false;
+      if (statusFilter === "CANCELLED" && d.status !== "CANCELLED") return false;
+
       const matchesEvent = selectedEventId === "ALL" || d.event?.id === selectedEventId;
       if (!matchesEvent) return false;
 
@@ -115,7 +119,14 @@ export default function ResultsHistoryPage() {
         ticket.includes(term)
       );
     });
-  }, [draws, selectedEventId, searchTerm]);
+  }, [draws, selectedEventId, statusFilter, searchTerm]);
+
+  const completedCount = useMemo(() => draws.filter((d) => d.status !== "CANCELLED").length, [draws]);
+  const cancelledCount = useMemo(() => draws.filter((d) => d.status === "CANCELLED").length, [draws]);
+  const completedDrawsForShare = useMemo(
+    () => filteredDraws.filter((d) => d.status !== "CANCELLED"),
+    [filteredDraws]
+  );
 
   // Dynamic export URLs
   const getExportUrl = (format: "xlsx" | "csv" | "html") => {
@@ -216,19 +227,52 @@ export default function ResultsHistoryPage() {
           </div>
         </div>
 
-        {/* Counter Summary */}
-        <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 font-medium">
-          <div className="flex items-center gap-2">
-            <Trophy className="w-3.5 h-3.5 text-unifap-gold" />
-            <span>
-              Exibindo <strong>{filteredDraws.length}</strong> de <strong>{draws.length}</strong> sorteio(s) realizado(s)
-            </span>
+        {/* Counter Summary & Status Filter */}
+        <div className="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 font-medium">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2">
+              <Trophy className="w-3.5 h-3.5 text-unifap-gold" />
+              <span>
+                Exibindo <strong>{filteredDraws.length}</strong> de <strong>{draws.length}</strong> registro(s)
+              </span>
+            </div>
+
+            <div className="inline-flex p-0.5 rounded-xl bg-slate-100 border border-slate-200">
+              <button
+                type="button"
+                onClick={() => setStatusFilter("COMPLETED")}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                  statusFilter === "COMPLETED" ? "bg-white text-unifap-navy shadow-sm" : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                Válidos ({completedCount})
+              </button>
+              <button
+                type="button"
+                onClick={() => setStatusFilter("CANCELLED")}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                  statusFilter === "CANCELLED" ? "bg-rose-600 text-white shadow-sm" : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                Anulados ({cancelledCount})
+              </button>
+              <button
+                type="button"
+                onClick={() => setStatusFilter("ALL")}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                  statusFilter === "ALL" ? "bg-white text-unifap-navy shadow-sm" : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                Todos ({draws.length})
+              </button>
+            </div>
           </div>
-          {(selectedEventId !== "ALL" || searchTerm) && (
+          {(selectedEventId !== "ALL" || searchTerm || statusFilter !== "COMPLETED") && (
             <button
               onClick={() => {
                 setSelectedEventId("ALL");
                 setSearchTerm("");
+                setStatusFilter("COMPLETED");
               }}
               className="text-xs text-unifap-navy font-semibold hover:underline"
             >
@@ -265,19 +309,35 @@ export default function ResultsHistoryPage() {
                     </td>
                   </tr>
                 ) : (
-                  filteredDraws.map((d) => (
-                    <tr key={d.id} className="hover:bg-slate-50/70 transition">
-                      <td className="py-3.5 px-4 text-center font-black font-mono text-unifap-navy text-sm">
-                        #{padNumber(d.drawnNumber || d.winnerParticipant?.ticketNumber || 0, 3)}
+                  filteredDraws.map((d) => {
+                    const isCancelled = d.status === "CANCELLED";
+                    return (
+                    <tr key={d.id} className={`hover:bg-slate-50/70 transition ${isCancelled ? "bg-rose-50/35" : ""}`}>
+                      <td className="py-3.5 px-4 text-center font-black font-mono text-sm">
+                        <span className={isCancelled ? "text-rose-700 line-through" : "text-unifap-navy"}>
+                          #{padNumber(d.drawnNumber || d.winnerParticipant?.ticketNumber || 0, 3)}
+                        </span>
+                        {isCancelled && (
+                          <div className="text-[9px] font-extrabold uppercase text-rose-600 mt-0.5">
+                            ANULADO
+                          </div>
+                        )}
                       </td>
                       <td className="py-3.5 px-4 font-bold text-slate-900">
                         {d.winnerParticipant?.name || d.drawnName}
                         <div className="text-[10px] text-slate-400 font-normal">
-                          {d.winnerParticipant?.registration
-                            ? `Matrícula: ${d.winnerParticipant.registration}`
-                            : d.winnerParticipant?.cpf
-                            ? maskCPF(d.winnerParticipant.cpf)
-                            : d.winnerParticipant?.category || "Participante Oficial"}
+                          {isCancelled ? (
+                            <span className="text-rose-600 font-medium">
+                              {d.notes || "Anulado pelo operador"}
+                              {d.winnerParticipant?.isEligible === false ? " • Bloqueado" : " • Na urna"}
+                            </span>
+                          ) : d.winnerParticipant?.registration ? (
+                            `Matrícula: ${d.winnerParticipant.registration}`
+                          ) : d.winnerParticipant?.cpf ? (
+                            maskCPF(d.winnerParticipant.cpf)
+                          ) : (
+                            d.winnerParticipant?.category || "Participante Oficial"
+                          )}
                         </div>
                       </td>
                       <td className="py-3.5 px-4 font-semibold text-slate-700">
@@ -293,7 +353,8 @@ export default function ResultsHistoryPage() {
                         {formatDateTime(d.timestamp)}
                       </td>
                     </tr>
-                  ))
+                  );
+                  })
                 )}
               </tbody>
             </table>
@@ -311,7 +372,7 @@ export default function ResultsHistoryPage() {
             : "Todos os Eventos UniFAP"
         }
         eventId={selectedEventId !== "ALL" ? selectedEventId : undefined}
-        winners={filteredDraws}
+        winners={completedDrawsForShare}
       />
     </div>
   );

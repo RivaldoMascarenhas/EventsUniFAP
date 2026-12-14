@@ -166,13 +166,14 @@ export default function SingleEventPage({ params }: { params: Promise<{ id: stri
 
   // Results State
   const [results, setResults] = useState<any[]>([]);
+  const [resultsStatusFilter, setResultsStatusFilter] = useState<"COMPLETED" | "CANCELLED">("COMPLETED");
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
 
   // Cancel Draw State
   const [drawToCancel, setDrawToCancel] = useState<any | null>(null);
   const [isCancelDrawModalOpen, setIsCancelDrawModalOpen] = useState(false);
   const [cancelDrawReason, setCancelDrawReason] = useState("");
-  const [cancelDrawMarkIneligible, setCancelDrawMarkIneligible] = useState(false);
+  const [cancelDrawMarkIneligible, setCancelDrawMarkIneligible] = useState(true);
   const [isCancellingDraw, setIsCancellingDraw] = useState(false);
 
   const handleConfirmCancelDraw = async () => {
@@ -198,7 +199,7 @@ export default function SingleEventPage({ params }: { params: Promise<{ id: stri
       setIsCancelDrawModalOpen(false);
       setDrawToCancel(null);
       setCancelDrawReason("");
-      setCancelDrawMarkIneligible(false);
+      setCancelDrawMarkIneligible(true);
 
       // Refresh data
       fetchEventData(true);
@@ -288,7 +289,7 @@ export default function SingleEventPage({ params }: { params: Promise<{ id: stri
       const [resEvent, resSponsors, resResults] = await Promise.all([
         fetch(`/api/events/${id}`, { cache: "no-store" }),
         fetch("/api/sponsors", { cache: "no-store" }),
-        fetch(`/api/events/${id}/results`, { cache: "no-store" }),
+        fetch(`/api/events/${id}/results?includeCancelled=true`, { cache: "no-store" }),
       ]);
 
       if (!resEvent.ok) throw new Error("Evento não encontrado");
@@ -661,7 +662,7 @@ export default function SingleEventPage({ params }: { params: Promise<{ id: stri
           { key: "participants", label: `Participantes (${event._count.participants})`, icon: Users },
           { key: "prizes", label: `Prêmios (${event._count.prizes})`, icon: Trophy },
           { key: "qrcode", label: "QR Code & Link Público", icon: QrCode },
-          { key: "results", label: `Resultados (${results.length})`, icon: Gift },
+          { key: "results", label: `Resultados (${results.filter((d: any) => d.status !== "CANCELLED").length})`, icon: Gift },
         ].map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.key;
@@ -1291,12 +1292,43 @@ export default function SingleEventPage({ params }: { params: Promise<{ id: stri
       )}
 
       {/* Tab: Results */}
-      {activeTab === "results" && (
+      {activeTab === "results" && (() => {
+        const completedResults = results.filter((d: any) => d.status !== "CANCELLED");
+        const cancelledResults = results.filter((d: any) => d.status === "CANCELLED");
+        const visibleResults = resultsStatusFilter === "CANCELLED" ? cancelledResults : completedResults;
+
+        return (
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-            <h3 className="text-sm font-bold text-unifap-navy uppercase tracking-wider">
-              Ata de Ganhadores e Sorteios Realizados
-            </h3>
+            <div className="flex flex-wrap items-center gap-3">
+              <h3 className="text-sm font-bold text-unifap-navy uppercase tracking-wider">
+                Ata de Ganhadores e Sorteios Realizados
+              </h3>
+              <div className="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setResultsStatusFilter("COMPLETED")}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold transition ${
+                    resultsStatusFilter === "COMPLETED"
+                      ? "bg-white text-unifap-navy shadow-sm"
+                      : "text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  Válidos ({completedResults.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setResultsStatusFilter("CANCELLED")}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold transition ${
+                    resultsStatusFilter === "CANCELLED"
+                      ? "bg-rose-600 text-white shadow-sm"
+                      : "text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  Anulados ({cancelledResults.length})
+                </button>
+              </div>
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 variant="gold"
@@ -1325,25 +1357,36 @@ export default function SingleEventPage({ params }: { params: Promise<{ id: stri
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-bold uppercase text-slate-500 tracking-wider">
                     <th className="py-3 px-4 text-center">Nº Sorteado</th>
-                    <th className="py-3 px-4">Ganhador</th>
+                    <th className="py-3 px-4">Ganhador / Registro</th>
                     <th className="py-3 px-4">Prêmio Conquistado</th>
-                    <th className="py-3 px-4">Patrocinador</th>
+                    <th className="py-3 px-4">Patrocinador / Motivo</th>
                     <th className="py-3 px-4 text-right">Data / Hora</th>
                     <th className="py-3 px-4 text-center">Ações</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
-                  {results.length === 0 ? (
+                  {visibleResults.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="py-8 text-center text-slate-400">
-                        Nenhum sorteio registrado ainda para este evento.
+                        {resultsStatusFilter === "CANCELLED"
+                          ? "Nenhum sorteio anulado neste evento."
+                          : "Nenhum sorteio registrado ainda para este evento."}
                       </td>
                     </tr>
                   ) : (
-                    results.map((d: any) => (
-                      <tr key={d.id} className="hover:bg-slate-50/50">
-                        <td className="py-3 px-4 text-center font-black text-unifap-navy font-mono">
-                          #{padNumber(d.drawnNumber || d.winnerParticipant.ticketNumber, 3)}
+                    visibleResults.map((d: any) => {
+                      const isCancelled = d.status === "CANCELLED";
+                      return (
+                      <tr key={d.id} className={`hover:bg-slate-50/50 ${isCancelled ? "bg-rose-50/30" : ""}`}>
+                        <td className="py-3 px-4 text-center font-black font-mono">
+                          <span className={isCancelled ? "text-rose-700 line-through" : "text-unifap-navy"}>
+                            #{padNumber(d.drawnNumber || d.winnerParticipant.ticketNumber, 3)}
+                          </span>
+                          {isCancelled && (
+                            <div className="text-[9px] font-extrabold uppercase text-rose-600 mt-0.5">
+                              ANULADO
+                            </div>
+                          )}
                         </td>
                         <td className="py-3 px-4 font-bold text-slate-900">
                           {d.winnerParticipant.name}
@@ -1353,17 +1396,29 @@ export default function SingleEventPage({ params }: { params: Promise<{ id: stri
                         </td>
                         <td className="py-3 px-4 font-bold text-unifap-navy">{d.prize.name}</td>
                         <td className="py-3 px-4 text-slate-600 font-medium">
-                          {d.prize.sponsor?.name || "UniFAP"}
+                          {isCancelled ? (
+                            <span className="text-rose-700">
+                              {d.notes || "Anulado pelo operador"}
+                              {d.winnerParticipant?.isEligible === false ? " • Bloqueado" : " • Na urna"}
+                            </span>
+                          ) : (
+                            d.prize.sponsor?.name || "UniFAP"
+                          )}
                         </td>
                         <td className="py-3 px-4 text-right text-slate-500">
                           {formatDateTime(d.timestamp)}
                         </td>
                         <td className="py-3 px-4 text-center">
-                          {!isPresenter && (
+                          {isCancelled ? (
+                            <Badge variant={d.winnerParticipant?.isEligible === false ? "danger" : "gold"}>
+                              {d.winnerParticipant?.isEligible === false ? "Bloqueado" : "Na urna"}
+                            </Badge>
+                          ) : !isPresenter ? (
                             <button
                               type="button"
                               onClick={() => {
                                 setDrawToCancel(d);
+                                setCancelDrawMarkIneligible(true);
                                 setIsCancelDrawModalOpen(true);
                               }}
                               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-[11px] font-bold transition shadow-sm"
@@ -1372,17 +1427,19 @@ export default function SingleEventPage({ params }: { params: Promise<{ id: stri
                               <Undo2 className="w-3 h-3" />
                               <span>Anular</span>
                             </button>
-                          )}
+                          ) : null}
                         </td>
                       </tr>
-                    ))
+                    );
+                    })
                   )}
                 </tbody>
               </table>
             </div>
           </Card>
         </div>
-      )}
+        );
+      })()}
 
       {/* Modal: Manual Add Participant */}
       <Modal
@@ -2279,7 +2336,7 @@ Beatriz Nogueira Lima,COLAB104,08445678901,Colaborador(a) - TI,beatriz@unifapce.
           eventDate={event.date}
           eventSlug={event.slug}
           eventId={event.id}
-          winners={results}
+          winners={results.filter((d: any) => d.status !== "CANCELLED")}
         />
       )}
     </div>
