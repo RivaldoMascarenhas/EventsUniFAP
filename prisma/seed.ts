@@ -10,6 +10,12 @@ const AuditAction = { EVENT_CREATED: "EVENT_CREATED", DRAW_COMPLETED: "DRAW_COMP
 const prisma = new PrismaClient();
 
 async function main() {
+  if (process.env.NODE_ENV === "production" && process.env.ALLOW_DESTRUCTIVE_SEED !== "true") {
+    throw new Error(
+      "Seed destrutivo bloqueado em produção. Para forçar em ambiente controlado, defina ALLOW_DESTRUCTIVE_SEED=true."
+    );
+  }
+
   console.log("🌱 Iniciando o seed do UniFAP Sorteios...");
 
   // 1. Clean existing seed data safely if any

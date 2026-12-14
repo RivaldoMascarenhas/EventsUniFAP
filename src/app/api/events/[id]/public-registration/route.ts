@@ -62,21 +62,34 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return NextResponse.json({ success: true, message: "Inscrição processada" }, { status: 200 });
     }
 
-    // 2. Anti-Flood Rate Limiting per IP
+    // 2. Anti-Flood Rate Limiting (campus Wi-Fi NAT-safe per IP + per document)
     const clientIp =
       req.headers.get("cf-connecting-ip")?.trim() ||
       req.headers.get("x-forwarded-for")?.split(",")[0].trim() ||
       req.headers.get("x-real-ip")?.trim() ||
       "127.0.0.1";
 
-    const { allowed } = rateLimiter.check(clientIp, 10, 60000);
-    if (!allowed) {
+    const { allowed: ipAllowed } = rateLimiter.check(`qr-ip:${eventId}:${clientIp}`, 120, 60000);
+    if (!ipAllowed) {
       return NextResponse.json(
         {
-          error: "Limite de tentativas excedido para este dispositivo. Aguarde 1 minuto para tentar novamente.",
+          error: "Muitas inscrições simultâneas desta rede. Aguarde alguns segundos e tente novamente.",
         },
         { status: 429 }
       );
+    }
+
+    if (typeof body.registration === "string" && body.registration.trim().length > 0) {
+      const docKey = body.registration.trim().replace(/\s+/g, "").toLowerCase();
+      const { allowed: docAllowed } = rateLimiter.check(`qr-doc:${eventId}:${docKey}`, 10, 60000);
+      if (!docAllowed) {
+        return NextResponse.json(
+          {
+            error: "Limite de tentativas excedido para este documento. Aguarde 1 minuto para tentar novamente.",
+          },
+          { status: 429 }
+        );
+      }
     }
 
     const event = await prisma.event.findUnique({
@@ -337,6 +350,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
   } catch (error: any) {
     console.error("[POST /api/events/[id]/public-registration]", error);
-    return NextResponse.json({ error: error.message || "Erro ao realizar inscrição" }, { status: 400 });
+    const zodMessage = error?.issues?.[0]?.message || error?.errors?.[0]?.message;
+    return NextResponse.json(
+      { error: zodMessage || error.message || "Erro ao realizar inscrição" },
+      { status: 400 }
+    );
   }
 }

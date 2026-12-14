@@ -4,8 +4,42 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { Role, AuditAction } from "@/lib/types/enums";
 import { AuditService } from "./services/auditService";
+import { rateLimiter } from "./security/rateLimiter";
+
+function readHeaderValue(
+  headers: Record<string, string | string[] | undefined> | Headers | undefined,
+  name: string
+): string | undefined {
+  if (!headers) return undefined;
+  if (typeof (headers as Headers).get === "function") {
+    return (headers as Headers).get(name) ?? undefined;
+  }
+  const record = headers as Record<string, string | string[] | undefined>;
+  const raw = record[name] ?? record[name.toLowerCase()];
+  if (Array.isArray(raw)) return raw[0];
+  return raw;
+}
+
+function extractRequestIp(
+  req: { headers?: Record<string, string | string[] | undefined> | Headers } | undefined
+): string {
+  const cfIp = readHeaderValue(req?.headers, "cf-connecting-ip")?.trim();
+  if (cfIp) return cfIp;
+
+  const forwarded = readHeaderValue(req?.headers, "x-forwarded-for");
+  if (forwarded) {
+    const first = forwarded.split(",")[0]?.trim();
+    if (first) return first;
+  }
+
+  const realIp = readHeaderValue(req?.headers, "x-real-ip")?.trim();
+  if (realIp) return realIp;
+
+  return "unknown";
+}
 
 export const authOptions: NextAuthOptions = {
+  secret: process.env.NEXTAUTH_SECRET,
   session: {
     strategy: "jwt",
     maxAge: 30 * 24 * 60 * 60, // 30 days
@@ -27,20 +61,41 @@ export const authOptions: NextAuthOptions = {
         }
 
         const email = credentials.email.trim().toLowerCase();
+        const clientIp = extractRequestIp(req);
+        const emailKey = `login-email:${email}`;
+        const ipKey = `login-ip:${clientIp}`;
+        const blockWindowMs = 15 * 60 * 1000;
+
+        if (
+          rateLimiter.isBlocked(emailKey, 10).blocked ||
+          (clientIp !== "unknown" && rateLimiter.isBlocked(ipKey, 30).blocked)
+        ) {
+          throw new Error("Muitas tentativas de login incorretas. Aguarde alguns minutos e tente novamente.");
+        }
 
         const user = await prisma.user.findUnique({
           where: { email },
         });
 
         if (!user || !user.active) {
+          rateLimiter.recordAttempt(emailKey, blockWindowMs);
+          if (clientIp !== "unknown") {
+            rateLimiter.recordAttempt(ipKey, blockWindowMs);
+          }
           throw new Error("Credenciais inválidas ou usuário inativo.");
         }
 
         const isValidPassword = await bcrypt.compare(credentials.password, user.passwordHash);
 
         if (!isValidPassword) {
+          rateLimiter.recordAttempt(emailKey, blockWindowMs);
+          if (clientIp !== "unknown") {
+            rateLimiter.recordAttempt(ipKey, blockWindowMs);
+          }
           throw new Error("Credenciais inválidas.");
         }
+
+        rateLimiter.clear(emailKey);
 
         // Log login audit
         await AuditService.log({

@@ -43,6 +43,7 @@ export default withAuth(
           pathname.startsWith("/sponsors") ||
           pathname.startsWith("/uploads") ||
           pathname.startsWith("/api/public") ||
+          pathname.startsWith("/api/health") ||
           (pathname.startsWith("/api/events") && pathname.includes("/public-registration")) ||
           (pathname.startsWith("/api/events") && pathname.includes("/realtime"))
         ) {

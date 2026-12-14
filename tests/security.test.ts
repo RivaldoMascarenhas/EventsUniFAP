@@ -116,5 +116,40 @@ describe("Security & Sanitization Tests", () => {
       expect(rateLimiter.check(ipA, 3, 60000).allowed).toBe(false);
       expect(rateLimiter.check(ipB, 3, 60000).allowed).toBe(true);
     });
+
+    it("should block after repeated failed login attempts and clear on success", () => {
+      const key = "login-email:admin@unifapce.edu.br";
+      expect(rateLimiter.isBlocked(key, 3).blocked).toBe(false);
+
+      rateLimiter.recordAttempt(key, 60000);
+      rateLimiter.recordAttempt(key, 60000);
+      expect(rateLimiter.isBlocked(key, 3).blocked).toBe(false);
+
+      rateLimiter.recordAttempt(key, 60000);
+      const blocked = rateLimiter.isBlocked(key, 3);
+      expect(blocked.blocked).toBe(true);
+      expect(blocked.remaining).toBe(0);
+      expect(blocked.retryAfterSeconds).toBeGreaterThan(0);
+
+      rateLimiter.clear(key);
+      expect(rateLimiter.isBlocked(key, 3).blocked).toBe(false);
+    });
+
+    it("should track qr-ip and qr-doc namespaces independently", () => {
+      const eventId = "evt-123";
+      const ipKey = `qr-ip:${eventId}:200.1.2.3`;
+      const docKeyA = `qr-doc:${eventId}:12345678901`;
+      const docKeyB = `qr-doc:${eventId}:98765432100`;
+
+      for (let i = 0; i < 10; i++) {
+        expect(rateLimiter.check(ipKey, 120, 60000).allowed).toBe(true);
+        expect(rateLimiter.check(docKeyA, 10, 60000).allowed).toBe(true);
+      }
+
+      // docKeyA reached its per-document limit, while campus Wi-Fi IP and docKeyB remain open
+      expect(rateLimiter.check(docKeyA, 10, 60000).allowed).toBe(false);
+      expect(rateLimiter.check(ipKey, 120, 60000).allowed).toBe(true);
+      expect(rateLimiter.check(docKeyB, 10, 60000).allowed).toBe(true);
+    });
   });
 });
