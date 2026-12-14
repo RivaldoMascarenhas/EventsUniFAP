@@ -105,11 +105,14 @@ export default function PublicEventRegistrationPage({ params }: { params: Promis
         return;
       }
 
-      const hours = Math.floor(diff / (1000 * 60 * 60));
+      const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+      const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
       const mins = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
       const secs = Math.floor((diff % (1000 * 60)) / 1000);
 
-      if (hours > 0) {
+      if (days > 0) {
+        setCountdown(`${days}d ${padNumber(hours, 2)}h ${padNumber(mins, 2)}m ${padNumber(secs, 2)}s`);
+      } else if (hours > 0) {
         setCountdown(`${hours}h ${padNumber(mins, 2)}m ${padNumber(secs, 2)}s`);
       } else {
         setCountdown(`${padNumber(mins, 2)}m ${padNumber(secs, 2)}s`);

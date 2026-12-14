@@ -16,7 +16,7 @@ import { soundEngine } from "@/lib/sound/soundEngine";
 import { fireInstitutionalConfetti } from "@/components/ui/ConfettiEffect";
 import { SlotNumberReel } from "@/components/ui/SlotNumberReel";
 import { getSupabaseBrowserClient } from "@/lib/supabaseClient";
-import { padNumber, slugify, formatDateTime } from "@/lib/utils";
+import { padNumber, slugify, formatDateTime, getEventRegistrationStatus } from "@/lib/utils";
 import { motion } from "framer-motion";
 import QRCode from "qrcode";
 import {
@@ -153,6 +153,10 @@ export default function QuickDrawPage() {
   const [isNewEventModalOpen, setIsNewEventModalOpen] = useState(false);
   const [newEventName, setNewEventName] = useState("");
   const [newEventLogoUrl, setNewEventLogoUrl] = useState("");
+  const [newEventDate, setNewEventDate] = useState("");
+  const [newEventTime, setNewEventTime] = useState("");
+  const [newEventOpenRule, setNewEventOpenRule] = useState("IMMEDIATE");
+  const [newEventCustomOpensAt, setNewEventCustomOpensAt] = useState("");
   const [isCreatingEvent, setIsCreatingEvent] = useState(false);
 
   // Modals: Create / Edit Prize
@@ -689,11 +693,15 @@ export default function QuickDrawPage() {
         body: JSON.stringify({
           name: cleanName,
           slug: `${baseSlug}-${uniqueSuffix}`,
+          date: newEventDate || null,
+          time: newEventTime || null,
           logoUrl: newEventLogoUrl || null,
           coverUrl: newEventLogoUrl || null,
           status: "ACTIVE",
           allowRepeatWinners: false,
-          registrationOpenRule: "IMMEDIATE",
+          registrationOpenRule: newEventOpenRule,
+          registrationCustomOpensAt:
+            newEventOpenRule === "CUSTOM" && newEventCustomOpensAt ? newEventCustomOpensAt : null,
         }),
       });
 
@@ -704,6 +712,10 @@ export default function QuickDrawPage() {
       setIsNewEventModalOpen(false);
       setNewEventName("");
       setNewEventLogoUrl("");
+      setNewEventDate("");
+      setNewEventTime("");
+      setNewEventOpenRule("IMMEDIATE");
+      setNewEventCustomOpensAt("");
       setEventsList((prev) => [created, ...prev]);
       setSelectedEventId(created.id);
     } catch (err: any) {
@@ -1401,15 +1413,25 @@ export default function QuickDrawPage() {
                         </button>
 
                         <div className="flex-1 min-w-0 space-y-1.5">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-xs font-black text-unifap-navy">Cadastro por QR Code</span>
-                            <Badge variant={eventData?.status === "ACTIVE" ? "success" : "gold"}>
-                              {eventData?.status === "ACTIVE" ? "Inscrições Abertas" : eventData?.status || "Ativo"}
-                            </Badge>
-                          </div>
-                          <p className="text-[11px] text-slate-500 leading-relaxed">
-                            O público escaneia, preenche o nome e ganha um Número da Sorte único automaticamente.
-                          </p>
+                          {(() => {
+                            const regStatus = eventData ? getEventRegistrationStatus(eventData) : null;
+                            const isOpenNow = regStatus ? regStatus.isOpen : eventData?.status === "ACTIVE";
+                            return (
+                              <>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="text-xs font-black text-unifap-navy">Cadastro por QR Code</span>
+                                  <Badge variant={isOpenNow ? "success" : "gold"}>
+                                    {isOpenNow ? "Inscrições Abertas" : "Agendadas"}
+                                  </Badge>
+                                </div>
+                                <p className="text-[11px] text-slate-500 leading-relaxed">
+                                  {!isOpenNow && regStatus?.reason
+                                    ? regStatus.reason
+                                    : "O público escaneia, informa o CPF ou nome e ganha um Número da Sorte único automaticamente."}
+                                </p>
+                              </>
+                            );
+                          })()}
                           {registrationUrl && (
                             <div className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-mono text-slate-600 truncate">
                               {registrationUrl}
@@ -2117,8 +2139,56 @@ export default function QuickDrawPage() {
             onChange={(url) => setNewEventLogoUrl(url || "")}
           />
 
+          <div className="p-3.5 rounded-xl bg-blue-50/60 border border-blue-200/80 space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>Data do Evento (Opcional)</Label>
+                <Input
+                  type="date"
+                  value={newEventDate}
+                  onChange={(e) => setNewEventDate(e.target.value)}
+                />
+              </div>
+              <div>
+                <Label>Horário (Opcional)</Label>
+                <Input
+                  type="time"
+                  value={newEventTime}
+                  onChange={(e) => setNewEventTime(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div>
+              <Label>Abertura das Inscrições (QR Code)</Label>
+              <select
+                className="flex h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-unifap-navy"
+                value={newEventOpenRule}
+                onChange={(e) => setNewEventOpenRule(e.target.value)}
+              >
+                <option value="IMMEDIATE">Abertas Imediatamente (já libera hoje)</option>
+                <option value="1_HOUR_BEFORE">1 Hora Antes do Início do Evento</option>
+                <option value="2_HOURS_BEFORE">2 Horas Antes do Início do Evento</option>
+                <option value="ON_EVENT_START">No Horário de Início do Evento</option>
+                <option value="CUSTOM">Data e Horário Personalizado</option>
+              </select>
+            </div>
+
+            {newEventOpenRule === "CUSTOM" && (
+              <div>
+                <Label required>Abrir inscrições em</Label>
+                <Input
+                  type="datetime-local"
+                  value={newEventCustomOpensAt}
+                  onChange={(e) => setNewEventCustomOpensAt(e.target.value)}
+                  required
+                />
+              </div>
+            )}
+          </div>
+
           <p className="text-[11px] text-slate-500 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
-            O evento já nasce pronto para Intervalo Rápido e inscrições via QR Code.
+            Você pode liberar o QR Code imediatamente ou agendar para abrir automaticamente no dia e horário escolhidos.
           </p>
 
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">

@@ -8,7 +8,14 @@ import {
   prizeSchema,
   sponsorSchema,
 } from "../src/lib/validations";
-import { maskCPF, isValidCPF, getEventRegistrationStatus } from "../src/lib/utils";
+import {
+  maskCPF,
+  isValidCPF,
+  getEventRegistrationStatus,
+  parseBrazilDateTime,
+  toBrazilDateTimeLocalInput,
+  formatDate,
+} from "../src/lib/utils";
 
 describe("Zod Validation Schemas Tests", () => {
   it("should validate correct login inputs and reject short passwords or invalid emails", () => {
@@ -182,5 +189,55 @@ describe("Zod Validation Schemas Tests", () => {
         cpf: "52998224725",
       }).success
     ).toBe(false);
+  });
+
+  it("should evaluate scheduled Saturday events accurately in Brazil timezone (UTC-03:00)", () => {
+    // Date-only midnight UTC should never shift back to Friday in Brazil
+    expect(formatDate("2026-12-19T00:00:00.000Z")).toBe("19/12/2026");
+
+    // 1. Scheduled for Saturday, but open immediately today
+    const openNowForSaturday = getEventRegistrationStatus(
+      {
+        status: "ACTIVE",
+        date: "2026-12-19T00:00:00.000Z",
+        time: "19:00",
+        registrationOpenRule: "IMMEDIATE",
+      },
+      new Date("2026-12-14T15:00:00.000Z")
+    );
+    expect(openNowForSaturday.isOpen).toBe(true);
+
+    // 2. Scheduled for Saturday 19:00 BRT (22:00 UTC) with ON_EVENT_START
+    const onStartEvent = {
+      status: "ACTIVE",
+      date: "2026-12-19T00:00:00.000Z",
+      time: "19:00",
+      registrationOpenRule: "ON_EVENT_START",
+    };
+    expect(getEventRegistrationStatus(onStartEvent, new Date("2026-12-19T21:59:00.000Z")).isOpen).toBe(false);
+    expect(getEventRegistrationStatus(onStartEvent, new Date("2026-12-19T22:00:00.000Z")).isOpen).toBe(true);
+
+    // 3. 1_HOUR_BEFORE opens at 18:00 BRT (21:00 UTC)
+    const oneHourBefore = {
+      status: "ACTIVE",
+      date: "2026-12-19T00:00:00.000Z",
+      time: "19:00",
+      registrationOpenRule: "1_HOUR_BEFORE",
+    };
+    expect(getEventRegistrationStatus(oneHourBefore, new Date("2026-12-19T20:59:00.000Z")).isOpen).toBe(false);
+    expect(getEventRegistrationStatus(oneHourBefore, new Date("2026-12-19T21:00:00.000Z")).isOpen).toBe(true);
+
+    // 4. CUSTOM datetime-local "2026-12-19T09:00" parses as 09:00 BRT (12:00 UTC) and round-trips cleanly
+    const parsedCustom = parseBrazilDateTime("2026-12-19T09:00");
+    expect(parsedCustom.toISOString()).toBe("2026-12-19T12:00:00.000Z");
+    expect(toBrazilDateTimeLocalInput(parsedCustom)).toBe("2026-12-19T09:00");
+
+    const customSatEvent = {
+      status: "ACTIVE",
+      registrationOpenRule: "CUSTOM",
+      registrationCustomOpensAt: "2026-12-19T09:00",
+    };
+    expect(getEventRegistrationStatus(customSatEvent, new Date("2026-12-19T11:59:00.000Z")).isOpen).toBe(false);
+    expect(getEventRegistrationStatus(customSatEvent, new Date("2026-12-19T12:00:00.000Z")).isOpen).toBe(true);
   });
 });

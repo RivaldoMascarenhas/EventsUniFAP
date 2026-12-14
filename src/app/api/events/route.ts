@@ -6,6 +6,7 @@ import { eventSchema } from "@/lib/validations";
 import { AuditService } from "@/lib/services/auditService";
 import { AuditAction } from "@/lib/types/enums";
 import { NON_RANGE_PARTICIPANT_FILTER } from "@/lib/services/participantService";
+import { parseBrazilDateTime } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -96,7 +97,7 @@ export async function POST(req: NextRequest) {
         allowRepeatWinners: validatedData.allowRepeatWinners,
         maxParticipants: validatedData.maxParticipants,
         registrationOpenRule: validatedData.registrationOpenRule,
-        registrationCustomOpensAt: validatedData.registrationCustomOpensAt ? new Date(validatedData.registrationCustomOpensAt) : null,
+        registrationCustomOpensAt: validatedData.registrationCustomOpensAt ? parseBrazilDateTime(validatedData.registrationCustomOpensAt) : null,
         soundConfig: {
           create: {
             soundEnabled: true,

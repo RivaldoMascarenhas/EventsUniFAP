@@ -16,23 +16,51 @@ export function formatCurrency(value?: number | null): string {
 export function formatDate(date?: Date | string | null): string {
   if (!date) return "-";
   const d = typeof date === "string" ? new Date(date) : date;
+  if (Number.isNaN(d.getTime())) return "-";
+  const isMidnightUtc =
+    d.getUTCHours() === 0 &&
+    d.getUTCMinutes() === 0 &&
+    d.getUTCSeconds() === 0 &&
+    d.getUTCMilliseconds() === 0;
   return new Intl.DateTimeFormat("pt-BR", {
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
+    timeZone: isMidnightUtc ? "UTC" : "America/Fortaleza",
   }).format(d);
 }
 
 export function formatDateTime(date?: Date | string | null): string {
   if (!date) return "-";
   const d = typeof date === "string" ? new Date(date) : date;
+  if (Number.isNaN(d.getTime())) return "-";
   return new Intl.DateTimeFormat("pt-BR", {
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    timeZone: "America/Fortaleza",
   }).format(d);
+}
+
+export function parseBrazilDateTime(value: Date | string): Date {
+  if (value instanceof Date) return value;
+  const trimmed = value.trim();
+  if (/([zZ]|[+-]\d{2}:\d{2})$/.test(trimmed)) {
+    return new Date(trimmed);
+  }
+  const normalized = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(trimmed)
+    ? `${trimmed}:00-03:00`
+    : `${trimmed}-03:00`;
+  return new Date(normalized);
+}
+
+export function toBrazilDateTimeLocalInput(date?: Date | string | null): string {
+  if (!date) return "";
+  const d = parseBrazilDateTime(date);
+  if (Number.isNaN(d.getTime())) return "";
+  return new Date(d.getTime() - 3 * 60 * 60 * 1000).toISOString().slice(0, 16);
 }
 
 export function formatCPF(cpf?: string | null): string {
@@ -109,13 +137,16 @@ export interface EventRegistrationStatus {
   rule: string;
 }
 
-export function getEventRegistrationStatus(event: {
-  status?: string | null;
-  date?: Date | string | null;
-  time?: string | null;
-  registrationOpenRule?: string | null;
-  registrationCustomOpensAt?: Date | string | null;
-}): EventRegistrationStatus {
+export function getEventRegistrationStatus(
+  event: {
+    status?: string | null;
+    date?: Date | string | null;
+    time?: string | null;
+    registrationOpenRule?: string | null;
+    registrationCustomOpensAt?: Date | string | null;
+  },
+  now: Date = new Date()
+): EventRegistrationStatus {
   if (
     event.status === "FINISHED" ||
     event.status === "ARCHIVED" ||
@@ -138,15 +169,14 @@ export function getEventRegistrationStatus(event: {
   }
 
   const rule = event.registrationOpenRule || "IMMEDIATE";
-  const now = new Date();
 
   if (rule === "IMMEDIATE") {
     return { isOpen: true, rule };
   }
 
   if (rule === "CUSTOM" && event.registrationCustomOpensAt) {
-    const opensAt = new Date(event.registrationCustomOpensAt);
-    if (now < opensAt) {
+    const opensAt = parseBrazilDateTime(event.registrationCustomOpensAt);
+    if (!Number.isNaN(opensAt.getTime()) && now < opensAt) {
       return {
         isOpen: false,
         reason: `As inscrições abrirão em ${formatDateTime(opensAt)}.`,
@@ -158,39 +188,48 @@ export function getEventRegistrationStatus(event: {
   }
 
   if (event.date) {
-    const eventDateTime = new Date(event.date);
-    if (event.time) {
-      const parts = event.time.split(":");
-      const hours = parseInt(parts[0], 10);
-      const minutes = parseInt(parts[1] || "0", 10);
-      if (!isNaN(hours) && !isNaN(minutes)) {
-        eventDateTime.setHours(hours, minutes, 0, 0);
+    const baseDate = new Date(event.date);
+    if (!Number.isNaN(baseDate.getTime())) {
+      const datePart = baseDate.toISOString().slice(0, 10);
+      let hours = 0;
+      let minutes = 0;
+      if (event.time) {
+        const parts = event.time.split(":");
+        const parsedH = parseInt(parts[0], 10);
+        const parsedM = parseInt(parts[1] || "0", 10);
+        if (!Number.isNaN(parsedH) && !Number.isNaN(parsedM)) {
+          hours = parsedH;
+          minutes = parsedM;
+        }
       }
+      const eventDateTime = new Date(
+        `${datePart}T${padNumber(hours, 2)}:${padNumber(minutes, 2)}:00-03:00`
+      );
+
+      let opensAt = new Date(eventDateTime);
+      if (rule === "1_HOUR_BEFORE") {
+        opensAt = new Date(eventDateTime.getTime() - 60 * 60 * 1000);
+      } else if (rule === "2_HOURS_BEFORE") {
+        opensAt = new Date(eventDateTime.getTime() - 2 * 60 * 60 * 1000);
+      } else if (rule === "ON_EVENT_START") {
+        opensAt = eventDateTime;
+      }
+
+      if (now < opensAt) {
+        let label = "no início do evento";
+        if (rule === "1_HOUR_BEFORE") label = "1 hora antes do início do evento";
+        if (rule === "2_HOURS_BEFORE") label = "2 horas antes do início do evento";
+
+        return {
+          isOpen: false,
+          reason: `As inscrições abrirão automaticamente ${label} (${formatDateTime(opensAt)}).`,
+          opensAt,
+          rule,
+        };
+      }
+
+      return { isOpen: true, opensAt, rule };
     }
-
-    let opensAt = new Date(eventDateTime);
-    if (rule === "1_HOUR_BEFORE") {
-      opensAt = new Date(eventDateTime.getTime() - 60 * 60 * 1000);
-    } else if (rule === "2_HOURS_BEFORE") {
-      opensAt = new Date(eventDateTime.getTime() - 2 * 60 * 60 * 1000);
-    } else if (rule === "ON_EVENT_START") {
-      opensAt = eventDateTime;
-    }
-
-    if (now < opensAt) {
-      let label = "no início do evento";
-      if (rule === "1_HOUR_BEFORE") label = "1 hora antes do início do evento";
-      if (rule === "2_HOURS_BEFORE") label = "2 horas antes do início do evento";
-
-      return {
-        isOpen: false,
-        reason: `As inscrições abrirão automaticamente ${label} (${formatDateTime(opensAt)}).`,
-        opensAt,
-        rule,
-      };
-    }
-
-    return { isOpen: true, opensAt, rule };
   }
 
   return { isOpen: true, rule };

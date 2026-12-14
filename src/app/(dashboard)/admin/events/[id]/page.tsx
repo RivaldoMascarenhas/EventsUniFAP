@@ -41,7 +41,7 @@ import {
   X,
   Undo2,
 } from "lucide-react";
-import { formatDate, formatDateTime, formatCurrency, padNumber, maskCPF } from "@/lib/utils";
+import { formatDate, formatDateTime, formatCurrency, padNumber, maskCPF, toBrazilDateTimeLocalInput } from "@/lib/utils";
 import { ImageUpload } from "@/components/ui/ImageUpload";
 import { WinnerShareModal } from "@/components/events/WinnerShareModal";
 import QRCode from "qrcode";
@@ -242,7 +242,7 @@ export default function SingleEventPage({ params }: { params: Promise<{ id: stri
       allowRepeatWinners: !!event.allowRepeatWinners,
       maxParticipants: event.maxParticipants !== null && event.maxParticipants !== undefined ? String(event.maxParticipants) : "",
       registrationOpenRule: event.registrationOpenRule || "IMMEDIATE",
-      registrationCustomOpensAt: event.registrationCustomOpensAt ? new Date(event.registrationCustomOpensAt).toISOString().slice(0, 16) : "",
+      registrationCustomOpensAt: toBrazilDateTimeLocalInput(event.registrationCustomOpensAt),
       logoUrl: event.logoUrl || event.coverUrl || "",
     });
     setIsEditEventModalOpen(true);

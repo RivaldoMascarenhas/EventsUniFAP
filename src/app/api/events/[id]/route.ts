@@ -6,6 +6,7 @@ import { eventSchema } from "@/lib/validations";
 import { AuditService } from "@/lib/services/auditService";
 import { AuditAction } from "@/lib/types/enums";
 import { NON_RANGE_PARTICIPANT_FILTER } from "@/lib/services/participantService";
+import { parseBrazilDateTime } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -232,7 +233,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         ...(validated.maxParticipants !== undefined ? { maxParticipants: validated.maxParticipants } : {}),
         ...(validated.registrationOpenRule ? { registrationOpenRule: validated.registrationOpenRule } : {}),
         ...(validated.registrationCustomOpensAt !== undefined
-          ? { registrationCustomOpensAt: validated.registrationCustomOpensAt ? new Date(validated.registrationCustomOpensAt) : null }
+          ? { registrationCustomOpensAt: validated.registrationCustomOpensAt ? parseBrazilDateTime(validated.registrationCustomOpensAt) : null }
           : {}),
       },
     });
