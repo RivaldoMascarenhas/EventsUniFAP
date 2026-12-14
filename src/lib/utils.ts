@@ -245,4 +245,86 @@ export function escapeHtml(unsafe?: string | null): string {
     .replace(/'/g, "&#039;");
 }
 
+/**
+ * Normalizes a Brazilian or international phone string to WhatsApp E.164 digits (without '+').
+ * Returns null if empty, incomplete, or clearly invalid placeholder digits.
+ */
+export function formatWhatsAppPhone(phone?: string | null): string | null {
+  if (!phone) return null;
+  let digits = String(phone).replace(/\D/g, "");
+  if (!digits) return null;
+
+  digits = digits.replace(/^0+/, "");
+  if (!digits || /^(\d)\1+$/.test(digits)) return null;
+
+  // Local Brazil: 10 digits (DDD + 8) or 11 digits (DDD + 9 + 8)
+  if (digits.length === 10 || digits.length === 11) {
+    const ddd = parseInt(digits.slice(0, 2), 10);
+    if (Number.isNaN(ddd) || ddd < 11 || ddd > 99) return null;
+    digits = `55${digits}`;
+  }
+
+  if (digits.startsWith("55")) {
+    if (digits.length !== 12 && digits.length !== 13) return null;
+    const ddd = parseInt(digits.slice(2, 4), 10);
+    if (Number.isNaN(ddd) || ddd < 11 || ddd > 99) return null;
+    const subscriber = digits.slice(4);
+    if (/^(\d)\1+$/.test(subscriber)) return null;
+    return digits;
+  }
+
+  if (digits.length >= 11 && digits.length <= 15) {
+    return digits;
+  }
+
+  return null;
+}
+
+/**
+ * Checks whether a saved phone number is a cellular number typically registered on WhatsApp.
+ */
+export function isWhatsAppMobileNumber(phone?: string | null): boolean {
+  const waDigits = formatWhatsAppPhone(phone);
+  if (!waDigits) return false;
+  if (waDigits.startsWith("55")) {
+    const subscriber = waDigits.slice(4);
+    // 9-digit Brazilian mobile (9XXXXXXXX) or legacy 8-digit mobile range ([6-9]XXXXXXX)
+    if (subscriber.length === 9) return subscriber.startsWith("9");
+    return /^[6-9]/.test(subscriber);
+  }
+  return true;
+}
+
+/**
+ * Builds a universal wa.me link for group sharing or direct individual messaging.
+ */
+export function buildWhatsAppUrl(message: string, phone?: string | null): string {
+  const waPhone = formatWhatsAppPhone(phone);
+  const encoded = encodeURIComponent(message);
+  return waPhone ? `https://wa.me/${waPhone}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
+}
+
+/**
+ * Generates an individualized WhatsApp notification message for an awarded winner.
+ */
+export function buildWinnerWhatsAppMessage(params: {
+  winnerName: string;
+  ticketNumber: number | string;
+  prizeName: string;
+  eventName: string;
+  sponsorName?: string | null;
+}): string {
+  const padded = padNumber(Number(params.ticketNumber) || 0, 3);
+  let msg = `🎉 *PARABÉNS, ${params.winnerName}!* 🎓\n\n`;
+  msg += `Você foi *CONTEMPLADO(A)* no sorteio oficial da *UniFAP*!\n\n`;
+  msg += `📍 *Evento:* ${params.eventName}\n`;
+  msg += `🎟️ *Número da Sorte:* #${padded}\n`;
+  msg += `🎁 *Prêmio:* ${params.prizeName}\n`;
+  if (params.sponsorName) {
+    msg += `🤝 *Patrocínio:* ${params.sponsorName}\n`;
+  }
+  msg += `\nProcure a equipe organizadora ou responda esta mensagem para retirar seu prêmio! ✨`;
+  return msg;
+}
+
 

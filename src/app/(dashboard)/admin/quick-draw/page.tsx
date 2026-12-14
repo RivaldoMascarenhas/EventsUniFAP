@@ -16,7 +16,16 @@ import { soundEngine } from "@/lib/sound/soundEngine";
 import { fireInstitutionalConfetti } from "@/components/ui/ConfettiEffect";
 import { SlotNumberReel } from "@/components/ui/SlotNumberReel";
 import { getSupabaseBrowserClient } from "@/lib/supabaseClient";
-import { padNumber, slugify, formatDateTime, getEventRegistrationStatus } from "@/lib/utils";
+import {
+  padNumber,
+  slugify,
+  formatDateTime,
+  getEventRegistrationStatus,
+  formatWhatsAppPhone,
+  isWhatsAppMobileNumber,
+  buildWhatsAppUrl,
+  buildWinnerWhatsAppMessage,
+} from "@/lib/utils";
 import { motion } from "framer-motion";
 import QRCode from "qrcode";
 import {
@@ -48,6 +57,7 @@ import {
   ExternalLink,
   UserPlus,
   Search,
+  MessageCircle,
 } from "lucide-react";
 
 const RANGE_PRESETS = [
@@ -1887,6 +1897,30 @@ export default function QuickDrawPage() {
                               Próximo Prêmio
                             </Button>
                           )}
+                          {formatWhatsAppPhone(latestWinner.winner?.phone) && (
+                            <a
+                              href={buildWhatsAppUrl(
+                                buildWinnerWhatsAppMessage({
+                                  winnerName: latestWinner.winner?.name || latestWinner.drawnName || "Participante",
+                                  ticketNumber: latestWinner.drawnNumber,
+                                  prizeName: latestWinner.prize?.name || "Prêmio",
+                                  eventName: eventData?.name || "UniFAP Sorteios",
+                                  sponsorName: latestWinner.prize?.sponsor?.name,
+                                }),
+                                latestWinner.winner?.phone
+                              )}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white shadow-lg shadow-emerald-500/25 text-xs font-black transition"
+                            >
+                              <MessageCircle className="w-4 h-4" />
+                              <span>
+                                {isWhatsAppMobileNumber(latestWinner.winner?.phone)
+                                  ? "Avisar no WhatsApp"
+                                  : "Tentar WhatsApp"}
+                              </span>
+                            </a>
+                          )}
                           <button
                             type="button"
                             onClick={() =>
@@ -2072,22 +2106,49 @@ export default function QuickDrawPage() {
                               </div>
                             </div>
 
-                            <button
-                              type="button"
-                              disabled={isDrawing}
-                              onClick={() =>
-                                openCancelDrawModal({
-                                  drawId: d.id,
-                                  drawnNumber: num,
-                                  prizeName: d.prize?.name || "Prêmio",
-                                })
-                              }
-                              className="px-2.5 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold flex items-center gap-1 shrink-0 transition"
-                              title="Anular sorteio e liberar prêmio"
-                            >
-                              <Undo2 className="w-3.5 h-3.5" />
-                              <span>Anular</span>
-                            </button>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {formatWhatsAppPhone(d.winnerParticipant?.phone) && (
+                                <a
+                                  href={buildWhatsAppUrl(
+                                    buildWinnerWhatsAppMessage({
+                                      winnerName: d.winnerParticipant?.name || d.drawnName || "Participante",
+                                      ticketNumber: num,
+                                      prizeName: d.prize?.name || "Prêmio",
+                                      eventName: eventData?.name || "UniFAP Sorteios",
+                                      sponsorName: d.prize?.sponsor?.name,
+                                    }),
+                                    d.winnerParticipant?.phone
+                                  )}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="px-2.5 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-bold flex items-center gap-1 shrink-0 transition"
+                                  title={
+                                    isWhatsAppMobileNumber(d.winnerParticipant?.phone)
+                                      ? "Avisar ganhador direto no WhatsApp"
+                                      : "Tentar abrir telefone salvo no WhatsApp"
+                                  }
+                                >
+                                  <MessageCircle className="w-3.5 h-3.5" />
+                                  <span className="hidden sm:inline">Zap</span>
+                                </a>
+                              )}
+                              <button
+                                type="button"
+                                disabled={isDrawing}
+                                onClick={() =>
+                                  openCancelDrawModal({
+                                    drawId: d.id,
+                                    drawnNumber: num,
+                                    prizeName: d.prize?.name || "Prêmio",
+                                  })
+                                }
+                                className="px-2.5 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold flex items-center gap-1 shrink-0 transition"
+                                title="Anular sorteio e liberar prêmio"
+                              >
+                                <Undo2 className="w-3.5 h-3.5" />
+                                <span>Anular</span>
+                              </button>
+                            </div>
                           </div>
                         );
                       })}

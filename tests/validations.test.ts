@@ -15,6 +15,10 @@ import {
   parseBrazilDateTime,
   toBrazilDateTimeLocalInput,
   formatDate,
+  formatWhatsAppPhone,
+  isWhatsAppMobileNumber,
+  buildWhatsAppUrl,
+  buildWinnerWhatsAppMessage,
 } from "../src/lib/utils";
 
 describe("Zod Validation Schemas Tests", () => {
@@ -239,5 +243,36 @@ describe("Zod Validation Schemas Tests", () => {
     };
     expect(getEventRegistrationStatus(customSatEvent, new Date("2026-12-19T11:59:00.000Z")).isOpen).toBe(false);
     expect(getEventRegistrationStatus(customSatEvent, new Date("2026-12-19T12:00:00.000Z")).isOpen).toBe(true);
+  });
+
+  it("should validate Brazilian WhatsApp phone numbers and generate direct wa.me links", () => {
+    expect(formatWhatsAppPhone("(88) 99871-0001")).toBe("5588998710001");
+    expect(formatWhatsAppPhone("088998710001")).toBe("5588998710001");
+    expect(formatWhatsAppPhone("5588998710001")).toBe("5588998710001");
+    expect(formatWhatsAppPhone("(88) 3512-0000")).toBe("558835120000");
+
+    // Reject incomplete, missing, or repeated-digit placeholder phones
+    expect(formatWhatsAppPhone(null)).toBeNull();
+    expect(formatWhatsAppPhone("99871-0001")).toBeNull();
+    expect(formatWhatsAppPhone("(88) 99999-9999")).toBeNull();
+    expect(formatWhatsAppPhone("00000000000")).toBeNull();
+
+    // Mobile WhatsApp detection distinguishes 9-digit mobile vs fixed landline
+    expect(isWhatsAppMobileNumber("(88) 99871-0001")).toBe(true);
+    expect(isWhatsAppMobileNumber("(88) 3512-0000")).toBe(false);
+
+    const winnerMsg = buildWinnerWhatsAppMessage({
+      winnerName: "Maria Silva",
+      ticketNumber: 42,
+      prizeName: "Caixa de Som JBL",
+      eventName: "Confraternização Natalina",
+      sponsorName: "UniFAP",
+    });
+    expect(winnerMsg).toContain("Maria Silva");
+    expect(winnerMsg).toContain("#042");
+    expect(winnerMsg).toContain("Caixa de Som JBL");
+
+    expect(buildWhatsAppUrl(winnerMsg, "(88) 99871-0001")).toMatch(/^https:\/\/wa\.me\/5588998710001\?text=/);
+    expect(buildWhatsAppUrl("Resultado geral")).toMatch(/^https:\/\/wa\.me\/\?text=/);
   });
 });

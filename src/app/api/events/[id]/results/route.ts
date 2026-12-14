@@ -31,6 +31,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
             registration: true,
             category: true,
             cpf: true,
+            phone: true,
             isEligible: true,
           },
         },
