@@ -2280,29 +2280,31 @@ export default function QuickDrawPage() {
             onChange={(url) => setNewEventLogoUrl(url || "")}
           />
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <Label>Capacidade Máx. de Participantes</Label>
-              <Input
-                type="number"
-                min={1}
-                step={1}
-                placeholder="Ex: 100, 200, 500"
-                value={newEventMaxParticipants}
-                onChange={(e) => setNewEventMaxParticipants(e.target.value)}
-              />
-              <p className="text-[11px] text-slate-500 mt-1 leading-snug">
-                Os bilhetes do QR Code serão sorteados de 1 até este número (vazio = 1 a 1000).
-              </p>
+          <div className="space-y-1.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+              <div>
+                <Label>Capacidade (Opcional)</Label>
+                <Input
+                  type="number"
+                  min={1}
+                  step={1}
+                  placeholder="Ex: 100, 200, 500"
+                  value={newEventMaxParticipants}
+                  onChange={(e) => setNewEventMaxParticipants(e.target.value)}
+                />
+              </div>
+              <div>
+                <Label>Local / Campus (Opcional)</Label>
+                <Input
+                  placeholder="Ex: Auditório Principal — UniFAP"
+                  value={newEventLocation}
+                  onChange={(e) => setNewEventLocation(e.target.value)}
+                />
+              </div>
             </div>
-            <div>
-              <Label>Local / Campus (Opcional)</Label>
-              <Input
-                placeholder="Ex: Auditório Principal — Campus UniFAP"
-                value={newEventLocation}
-                onChange={(e) => setNewEventLocation(e.target.value)}
-              />
-            </div>
+            <p className="text-[11px] text-slate-500 leading-snug">
+              Os bilhetes do QR Code serão sorteados de 1 até a capacidade informada (vazio = 1 a 1000).
+            </p>
           </div>
 
           <div className="p-3.5 rounded-xl bg-blue-50/60 border border-blue-200/80 space-y-3">
